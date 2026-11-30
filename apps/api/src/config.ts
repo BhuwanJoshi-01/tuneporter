@@ -29,6 +29,10 @@ export const config = {
   ytdlpBin: process.env.YTDLP_BIN ?? "yt-dlp",
   ffmpegBin: process.env.FFMPEG_BIN ?? "ffmpeg",
   cookiesFile: optional("YTDLP_COOKIES_FILE"),
+  /** Preferred YouTube client for yt-dlp. Empty uses yt-dlp's default (best quality). */
+  playerClient: optional("YTDLP_PLAYER_CLIENT"),
+  /** Tried automatically when the preferred stream returns HTTP 403. */
+  fallbackClient: optional("YTDLP_FALLBACK_CLIENT") ?? "android",
 } as const;
 
 export type Config = typeof config;
