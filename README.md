@@ -155,6 +155,7 @@ No test contacts YouTube. The worker takes an injectable executor, so tests feed
 - [Architecture](docs/ARCHITECTURE.md) — components, event lifecycle, storage and limits
 - [API reference](docs/API.md) — every endpoint with examples
 - [CLI](docs/CLI.md) — probe, download and health commands
+- [FAQ](docs/FAQ.md) — answers about hosting, files, privacy and limits
 - [Formats](docs/FORMATS.md) — what MP3 and MP4 mean here, and how ZIPs are named
 - [Configuration](docs/CONFIGURATION.md) — every environment variable
 - [Deployment](docs/DEPLOYMENT.md) — Docker, GitHub Pages, CORS and reverse proxy
