@@ -1,0 +1,21 @@
+{
+  "name": "tuneporter",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Your YouTube playlists, as local MP3 or MP4 files. No ads, no tracking, no account.",
+  "license": "MIT",
+  "scripts": {
+    "build:shared": "pnpm --filter @tuneporter/shared build",
+    "dev": "pnpm run build:shared && pnpm --parallel --filter @tuneporter/api --filter @tuneporter/web dev",
+    "dev:api": "pnpm run build:shared && pnpm --filter @tuneporter/api dev",
+    "dev:web": "pnpm --filter @tuneporter/web dev",
+    "build": "pnpm run build:shared && pnpm --filter @tuneporter/web build",
+    "typecheck": "pnpm run build:shared && pnpm -r typecheck",
+    "test": "pnpm run build:shared && pnpm -r test",
+    "test:run": "pnpm run build:shared && pnpm -r test:run",
+    "start": "pnpm run build:shared && pnpm --filter @tuneporter/api start"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

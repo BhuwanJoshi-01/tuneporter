@@ -1,0 +1,34 @@
+import path from "node:path";
+
+const number = (name: string, fallback: number): number => {
+  const raw = process.env[name];
+  if (raw === undefined || raw.trim() === "") return fallback;
+  const parsed = Number(raw);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
+};
+
+const optional = (name: string): string | null => {
+  const raw = process.env[name];
+  return raw && raw.trim() !== "" ? raw.trim() : null;
+};
+
+export const config = {
+  host: process.env.HOST ?? "0.0.0.0",
+  port: number("PORT", 3000),
+  corsOrigin: (process.env.CORS_ORIGIN ??
+    "http://localhost:5173,http://localhost:4173,https://bhuwanjoshi-01.github.io")
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean),
+  dataDir: path.resolve(process.env.DATA_DIR ?? path.join(process.cwd(), "data")),
+  /** How long a finished file stays downloadable. */
+  fileTtlMs: number("FILE_TTL_MS", 60 * 60 * 1000),
+  maxPlaylistSize: number("MAX_PLAYLIST_SIZE", 200),
+  maxConcurrentJobs: number("MAX_CONCURRENT_JOBS", 2),
+  rateLimitPerMinute: number("RATE_LIMIT_PER_MINUTE", 30),
+  ytdlpBin: process.env.YTDLP_BIN ?? "yt-dlp",
+  ffmpegBin: process.env.FFMPEG_BIN ?? "ffmpeg",
+  cookiesFile: optional("YTDLP_COOKIES_FILE"),
+} as const;
+
+export type Config = typeof config;
