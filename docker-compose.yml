@@ -12,6 +12,8 @@ services:
       MAX_PLAYLIST_SIZE: ${MAX_PLAYLIST_SIZE:-200}
       MAX_CONCURRENT_JOBS: ${MAX_CONCURRENT_JOBS:-2}
       RATE_LIMIT_PER_MINUTE: ${RATE_LIMIT_PER_MINUTE:-30}
+      YTDLP_PLAYER_CLIENT: ${YTDLP_PLAYER_CLIENT:-}
+      YTDLP_FALLBACK_CLIENT: ${YTDLP_FALLBACK_CLIENT:-android}
       # YTDLP_COOKIES_FILE: /secrets/cookies.txt
     volumes:
       - ./data:/app/data

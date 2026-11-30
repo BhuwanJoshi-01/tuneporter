@@ -81,6 +81,8 @@ function makeCtx(overrides: Partial<JobContext> = {}): {
     cookiesFile: null,
     ytdlpBin: "yt-dlp",
     ffmpegBin: "ffmpeg",
+    playerClient: null,
+    fallbackClient: "android",
     setProgress: (value) => progress.push(value),
     publishFile: (filePath, fileName, format, count): JobResult => ({
       token: "token",
@@ -143,5 +145,42 @@ describe("executeJob", () => {
     for (let i = 1; i < progress.length; i += 1) {
       expect(progress[i] ?? 0).toBeGreaterThanOrEqual(progress[i - 1] ?? 0);
     }
+  });
+
+  it("retries with the fallback client when the preferred stream returns 403", async () => {
+    let downloadCalls = 0;
+    const flaky: Executor = async (_command, args, onLine) => {
+      if (args.includes("--dump-single-json")) {
+        return {
+          code: 0,
+          stdout: JSON.stringify({
+            id: "PL1234567890",
+            title: "Test playlist",
+            entries: [{ id: "abcdefghijk", title: "First track", duration: 100 }],
+          }),
+          stderr: "",
+        };
+      }
+      downloadCalls += 1;
+      if (downloadCalls === 1) {
+        onLine("ERROR: unable to download video data: HTTP Error 403: Forbidden");
+        return { code: 1, stdout: "", stderr: "HTTP Error 403: Forbidden" };
+      }
+      const outIndex = args.indexOf("-o");
+      const template = String(args[outIndex + 1] ?? "out.%(ext)s");
+      await writeFile(template.replace("%(id)s", "abcdefghijk").replace("%(ext)s", "mp3"), "audio");
+      return { code: 0, stdout: "", stderr: "" };
+    };
+
+    const { ctx, events } = makeCtx({ executor: flaky });
+    const result = await executeJob(makeJob({ entryIds: ["abcdefghijk"] }), ctx);
+    expect(result.count).toBe(1);
+    expect(downloadCalls).toBe(2);
+    expect(
+      events.some((event) => event.type === "worker.note" && event.level === "warn" && /403/.test(event.message)),
+    ).toBe(true);
+    expect(
+      events.some((event) => event.type === "worker.note" && /Compatible stream used/.test(event.message)),
+    ).toBe(true);
   });
 });

@@ -136,6 +136,8 @@ All settings are environment variables. Defaults are safe for local use.
 | `RATE_LIMIT_PER_MINUTE` | `30` | Probes and job starts per IP per minute |
 | `YTDLP_BIN` / `FFMPEG_BIN` | from `PATH` | Executable locations |
 | `YTDLP_COOKIES_FILE` | unset | Optional Netscape cookies file for restricted sessions |
+| `YTDLP_PLAYER_CLIENT` | yt-dlp default | Preferred YouTube client for downloads |
+| `YTDLP_FALLBACK_CLIENT` | `android` | Client used when a stream returns HTTP 403 |
 | `VITE_API_URL` | dev proxy | API base URL baked into the static frontend |
 
 Full table: [docs/CONFIGURATION.md](docs/CONFIGURATION.md). Deployment: [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).

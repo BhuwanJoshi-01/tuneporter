@@ -2,6 +2,17 @@
 
 All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses semantic versioning.
 
+## [Unreleased]
+
+### Fixed
+
+- YouTube HTTP 403 on high-quality DASH streams: the worker now retries once with a compatible client (`android` by default), cleans up partial files and reports the downgrade in the terminal.
+- Progress speeds are shown in human-readable units instead of raw bytes per second.
+
+### Added
+
+- `YTDLP_PLAYER_CLIENT` and `YTDLP_FALLBACK_CLIENT` settings, with troubleshooting guidance.
+
 ## [0.1.0] — 2026-11-30
 
 ### Added

@@ -17,6 +17,8 @@ Every setting is an environment variable. Copy `.env.example` to `.env` at the r
 | `YTDLP_BIN` | `yt-dlp` | Downloader executable (name on `PATH` or absolute path) |
 | `FFMPEG_BIN` | `ffmpeg` | Encoder executable; absolute paths are passed as `--ffmpeg-location` |
 | `YTDLP_COOKIES_FILE` | unset | Optional Netscape-format cookies file for login-required sessions |
+| `YTDLP_PLAYER_CLIENT` | yt-dlp default | Preferred YouTube client for downloads and probes, e.g. `tv_embedded`, `android_vr` |
+| `YTDLP_FALLBACK_CLIENT` | `android` | Client tried automatically when the preferred stream returns HTTP 403; set empty to disable |
 
 Numeric values fall back to the default when empty, non-numeric or zero or less.
 
@@ -56,3 +58,7 @@ RATE_LIMIT_PER_MINUTE=30
 - Lower `FILE_TTL_MS` on a small disk. Finished files stay in `DATA_DIR/jobs/<id>/` until the sweeper removes them.
 - If the API is behind a reverse proxy, make sure it forwards the client IP so `RATE_LIMIT_PER_MINUTE` is per visitor, not per proxy.
 - `YTDLP_COOKIES_FILE` is opt-in. Treat the file as a credential: mount it read-only and never commit it.
+
+### YouTube HTTP 403
+
+YouTube sometimes returns `403 Forbidden` for the high-quality DASH streams while the progressive stream still works. Tuneporter retries once with `YTDLP_FALLBACK_CLIENT` (default `android`) and prints a warning in the terminal. That fallback may cap MP4 at 360p; MP3 is unaffected. To keep high resolutions, supply `YTDLP_COOKIES_FILE` from your own logged-in session, or set `YTDLP_PLAYER_CLIENT` to a client that works from your network. See [TROUBLESHOOTING.md](TROUBLESHOOTING.md).

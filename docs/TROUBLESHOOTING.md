@@ -26,6 +26,30 @@ Test the downloader directly:
 yt-dlp --dump-single-json --flat-playlist --skip-download '<url>' | head -c 500
 ```
 
+## "ERROR: unable to download video data: HTTP Error 403: Forbidden"
+
+This is a YouTube delivery restriction, not a bug in your link. YouTube frequently blocks unauthenticated DASH streams (the higher-quality audio/video formats) from some networks and IP ranges. The progressive stream usually still works.
+
+What Tuneporter does automatically:
+
+1. It attempts the preferred client (yt-dlp's default, or `YTDLP_PLAYER_CLIENT` if set).
+2. If that stream returns 403, it prints `HTTP 403 from the preferred stream · retrying with a compatible YouTube client` in the terminal and retries with `YTDLP_FALLBACK_CLIENT` (`android` by default).
+3. If the retry succeeds, it prints a second warning: MP4 may be capped at 360p. MP3 quality is unaffected.
+
+If you need the original resolution, do one of these:
+
+- **Supply your own cookies.** Export a Netscape-format `cookies.txt` from a browser where you are signed in to YouTube, mount it read-only, and set `YTDLP_COOKIES_FILE`. Treat that file as a credential: never commit it.
+- **Choose another client.** Set `YTDLP_PLAYER_CLIENT` to a client that works from your network, for example `tv_embedded`. Test it first:
+
+  ```bash
+  yt-dlp --no-playlist --no-warnings -F \
+    --extractor-args 'youtube:player_client=tv_embedded' '<url>'
+  ```
+
+- **Update yt-dlp.** YouTube changes its delivery rules often. `python3 -m pip install -U yt-dlp` inside the container image, or rebuild the image (`docker compose up -d --build`).
+
+If both attempts fail with 403, the IP is likely being rate limited. Wait a while, reduce `MAX_CONCURRENT_JOBS`, or run the API from a different network. Tuneporter does not bypass paywalls, age gates or access controls.
+
 ## "Video unavailable" or sign-in errors
 
 Tuneporter does not bypass age gates, member-only content, paywalls or DRM. If you have legitimate access, you can supply your own cookies:

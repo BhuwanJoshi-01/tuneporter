@@ -58,6 +58,8 @@ export async function createApp(): Promise<FastifyInstance> {
         cookiesFile: config.cookiesFile,
         ytdlpBin: config.ytdlpBin,
         ffmpegBin: config.ffmpegBin,
+        playerClient: config.playerClient,
+        fallbackClient: config.fallbackClient,
         setProgress: (progress) => {
           store.update(job.id, { progress });
         },
@@ -104,6 +106,7 @@ export async function createApp(): Promise<FastifyInstance> {
       config.maxPlaylistSize,
       config.cookiesFile,
       config.ytdlpBin,
+      config.playerClient,
     );
     if (!outcome.ok) {
       return reply.code(502).send({ ok: false, reason: outcome.reason, message: outcome.message });
