@@ -58,7 +58,13 @@ function parseProgress(line: string): ParsedProgress | null {
   const downloaded = Number(parts[2] ?? 0);
   const total = Number(parts[3] ?? 0);
   if (!Number.isFinite(downloaded) || !Number.isFinite(total)) return null;
-  return { downloaded, total, speed: parts[4] ?? "" };
+  const rawSpeed = parts[4] ?? "";
+  const numericSpeed = Number(rawSpeed);
+  const speed =
+    rawSpeed !== "" && Number.isFinite(numericSpeed) && numericSpeed > 0
+      ? `${formatBytes(numericSpeed)}/s`
+      : "";
+  return { downloaded, total, speed };
 }
 
 /** Runs one job end to end: resolve → download → convert → archive → publish. */

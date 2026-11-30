@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="320" viewBox="0 0 900 320" role="img" aria-label="A Tuneporter terminal stream showing download, convert and archive events">
+  <rect width="900" height="320" fill="#080b10"/>
+  <rect x="20" y="20" width="860" height="280" rx="14" fill="#05070b" stroke="#1b2634"/>
+  <rect x="20" y="20" width="860" height="36" rx="14" fill="#0b1119"/>
+  <circle cx="46" cy="38" r="5" fill="#ff5f57"/><circle cx="66" cy="38" r="5" fill="#febc2e"/><circle cx="86" cy="38" r="5" fill="#28c840"/>
+  <text x="112" y="43" fill="#6d7d92" font-family="ui-monospace, monospace" font-size="12">tuneporter — worker.log</text>
+  <text x="836" y="43" fill="#7cf7c4" font-family="ui-monospace, monospace" font-size="12">100%</text>
+  <g font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13">
+    <text x="44" y="92" fill="#46566b">10:42:01</text><text x="130" y="92" fill="#7d8fa6">QUEUE</text><text x="216" y="92" fill="#c6d3e2">Job queued · waiting for a worker</text>
+    <text x="44" y="120" fill="#46566b">10:42:02</text><text x="130" y="120" fill="#7d8fa6">RESOLVE</text><text x="216" y="120" fill="#c6d3e2">Resolving source and reading track list…</text>
+    <text x="44" y="148" fill="#46566b">10:42:03</text><text x="130" y="148" fill="#7d8fa6">FETCH</text><text x="216" y="148" fill="#c6d3e2">[01/24] Midnight Drive — Lo-fi Session</text>
+    <text x="44" y="176" fill="#46566b">10:42:05</text><text x="130" y="176" fill="#7d8fa6">PROGRESS</text><text x="216" y="176" fill="#8b9bb0">90% · 4.1 MB / 4.6 MB · 1.7 MiB/s</text>
+    <text x="44" y="204" fill="#46566b">10:42:06</text><text x="130" y="204" fill="#7d8fa6">CODEC</text><text x="216" y="204" fill="#7cf7c4">MP3 ready</text>
+    <text x="44" y="232" fill="#46566b">10:42:20</text><text x="130" y="232" fill="#7d8fa6">ZIP</text><text x="216" y="232" fill="#7cf7c4">ZIP ready · 24 files</text>
+    <text x="44" y="260" fill="#46566b">10:42:20</text><text x="130" y="260" fill="#7d8fa6">READY</text><text x="216" y="260" fill="#7cf7c4">tuneporter-mp3-24-tracks.zip</text>
+  </g>
+  <rect x="20" y="292" width="860" height="8" fill="#141d29"/>
+  <rect x="20" y="292" width="860" height="8" fill="#7cf7c4"/>
+</svg>

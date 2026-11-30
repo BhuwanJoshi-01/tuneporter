@@ -13,7 +13,8 @@
     "typecheck": "pnpm run build:shared && pnpm -r typecheck",
     "test": "pnpm run build:shared && pnpm -r test",
     "test:run": "pnpm run build:shared && pnpm -r test:run",
-    "start": "pnpm run build:shared && pnpm --filter @tuneporter/api start"
+    "start": "pnpm run build:shared && pnpm --filter @tuneporter/api start",
+    "cli": "pnpm run build:shared && pnpm --filter @tuneporter/api cli"
   },
   "engines": {
     "node": ">=22"
