@@ -24,7 +24,7 @@ export function FormatPicker({ format, quality, onFormatChange, onQualityChange,
   return (
     <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="mt-7">
       <p className="mb-3 text-xs font-medium uppercase tracking-[0.16em] text-muted">Output</p>
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div role="group" aria-label="Output format" className="grid gap-3 sm:grid-cols-2">
         {FORMATS.map((item) => {
           const active = format === item.value;
           return (
