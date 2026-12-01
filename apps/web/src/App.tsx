@@ -205,7 +205,7 @@ export default function App() {
     if (!jobId) return;
     setError(null);
     try {
-      const recovered = await resumeJob(jobId);
+      await resumeJob(jobId);
       setEvents([]);
       setProgress(0);
       setStage("processing");
@@ -213,7 +213,7 @@ export default function App() {
         {
           type: "worker.note",
           level: "info",
-          message: `Resume requested · ${recovered} files recovered from disk will be skipped`,
+          message: "Resume requested · already downloaded tracks will be skipped",
           ts: new Date().toISOString(),
           jobId,
         },

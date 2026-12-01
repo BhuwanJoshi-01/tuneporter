@@ -100,8 +100,10 @@ States: `queued`, `running`, `ready`, `error`.
 Re-queues a failed job. Any finished or raw files already in the job's work directory are imported into the download cache first, so completed tracks are skipped instead of downloaded again.
 
 ```json
-{ "ok": true, "id": "2a006d13-…", "recovered": 135 }
+{ "ok": true, "id": "2a006d13-…" }
 ```
+
+The recovery count is published in the terminal as a `worker.note` once the worker starts.
 
 Returns `409` if the job is already queued or running, and `404` if it does not exist.
 

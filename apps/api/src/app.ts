@@ -59,17 +59,25 @@ export async function createApp(): Promise<FastifyInstance> {
   bus.hydrate(saved.events);
   files.hydrate(saved.files);
 
+  const pendingResume = new Set<string>();
+
   const publish = (event: JobEvent): void => {
     bus.publish(event);
     persistence.schedule();
   };
 
   const queue = new JobQueue(config.maxConcurrentJobs, async (job) => {
+    const workDir = path.join(workRoot, job.id);
+    if (pendingResume.delete(job.id) && existsSync(workDir)) {
+      const recovered = cache.importFrom(workDir, job.request.format, job.request.quality);
+      publish(
+        makeEvent("worker.note", "info", `Recovered ${recovered} files from disk · those tracks will be skipped`, job.id),
+      );
+    }
     store.update(job.id, { state: "running", progress: 0 });
     publish(
       makeEvent("worker.note", "info", "Worker picked up the job · yt-dlp and ffmpeg are ready", job.id),
     );
-    const workDir = path.join(workRoot, job.id);
     try {
       const result = await executeJob(job, {
         executor: realExecutor,
@@ -207,22 +215,12 @@ export async function createApp(): Promise<FastifyInstance> {
     if (job.state === "queued" || job.state === "running") {
       return reply.code(409).send({ ok: false, reason: "already-running", message: "This job is already active." });
     }
-    const workDir = path.join(workRoot, id);
-    const recovered = existsSync(workDir)
-      ? cache.importFrom(workDir, job.request.format, job.request.quality)
-      : 0;
     const updated = store.update(id, { state: "queued", progress: 0, error: null });
     if (!updated) return reply.code(404).send({ ok: false, reason: "not-found", message: "Unknown job." });
-    publish(
-      makeEvent(
-        "worker.note",
-        "info",
-        `Resuming job · ${recovered} files recovered from disk will be skipped`,
-        id,
-      ),
-    );
+    pendingResume.add(id);
+    publish(makeEvent("worker.note", "info", "Resume requested · recovering files from disk", id));
     queue.push(updated);
-    return { ok: true, id, recovered };
+    return { ok: true, id };
   });
 
   app.get("/api/jobs/:id/events", async (request, reply) => {

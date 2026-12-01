@@ -1,38 +1,31 @@
+import { createHash } from "node:crypto";
 import { copyFileSync, existsSync, mkdirSync, readdirSync, statSync } from "node:fs";
 import path from "node:path";
 import type { Format, Quality } from "@tuneporter/shared";
 
 export type CachePhase = "raw" | "final";
 
-const SAFE_ID = /^[A-Za-z0-9_-]{11}$/;
-const SAFE_FORMAT = /^(mp3|mp4)$/;
-const SAFE_QUALITY = /^(128k|192k|320k|360p|720p|1080p)$/;
-const SAFE_EXTENSION = /^[A-Za-z0-9]{1,5}$/;
+const SAFE_EXTENSIONS = new Set(["webm", "m4a", "mp4", "mp3", "opus", "ogg", "mkv"]);
 
 /**
- * Filesystem-backed download cache. The files are their own index, so the cache
- * needs no database and survives restarts. Keys include format and quality.
+ * Filesystem-backed download cache. Filenames are derived from a hash of the
+ * key, never from user-controlled text, and extensions come from a fixed
+ * allowlist. The files are their own index, so no database is needed.
  */
 export class TrackCache {
   constructor(private readonly root: string) {
     mkdirSync(root, { recursive: true });
   }
 
-  private prefix(id: string, format: Format, quality: Quality, phase: CachePhase): string {
-    if (
-      !SAFE_ID.test(id) ||
-      !SAFE_FORMAT.test(format) ||
-      !SAFE_QUALITY.test(quality) ||
-      (phase !== "raw" && phase !== "final")
-    ) {
-      throw new Error("Invalid cache key.");
-    }
-    return `${id}-${phase}-${quality}`;
+  private keyHash(id: string, format: Format, quality: Quality, phase: CachePhase): string {
+    return createHash("sha256")
+      .update(`${id}|${phase}|${format}|${quality}`)
+      .digest("hex")
+      .slice(0, 28);
   }
 
   get(id: string, format: Format, quality: Quality, phase: CachePhase): string | null {
-    if (!SAFE_ID.test(id) || !SAFE_FORMAT.test(format) || !SAFE_QUALITY.test(quality)) return null;
-    const prefix = `${this.prefix(id, format, quality, phase)}.`;
+    const prefix = `${this.keyHash(id, format, quality, phase)}.`;
     const name = readdirSync(this.root).find((entry) => entry.startsWith(prefix));
     if (!name) return null;
     const filePath = path.join(this.root, name);
@@ -47,8 +40,9 @@ export class TrackCache {
     sourcePath: string,
     extension: string,
   ): string {
-    if (!SAFE_EXTENSION.test(extension)) throw new Error("Invalid cache file extension.");
-    const target = path.join(this.root, `${this.prefix(id, format, quality, phase)}.${extension}`);
+    const safeExtension = SAFE_EXTENSIONS.has(extension.toLowerCase()) ? extension.toLowerCase() : "bin";
+    const fileName = `${this.keyHash(id, format, quality, phase)}.${safeExtension}`;
+    const target = path.join(this.root, fileName);
     if (!existsSync(target)) copyFileSync(sourcePath, target);
     return target;
   }
