@@ -2,6 +2,27 @@
 
 All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses semantic versioning.
 
+## [Unreleased]
+
+### Fixed
+
+- YouTube HTTP 403 on high-quality DASH streams: the worker now retries once with a compatible client (`android` by default), cleans up partial files and reports the downgrade in the terminal.
+- Progress speeds are shown in human-readable units instead of raw bytes per second.
+- MP3 jobs no longer hit a guaranteed 403 first: they start with the compatible client directly.
+- A transient "Requested format is not available" from YouTube now retries once with `tv_embedded` instead of failing the whole track.
+- Playlist pagination: require yt-dlp >= 2026.8.19 (Docker image and docs updated) so playlists with more than ~100 videos list every entry.
+
+### Added
+
+- `YTDLP_PLAYER_CLIENT` and `YTDLP_FALLBACK_CLIENT` settings, with troubleshooting guidance.
+- Session persistence: the browser restores an active job after refresh, and the API snapshots jobs, event history and file tokens to `DATA_DIR/state.json`. Interrupted jobs are re-queued on startup with a visible resume note. A worker-status pill polls `/api/health`.
+
+### Changed
+
+- Downloads now run in a bounded parallel pool (`TRACK_CONCURRENCY`, default 2), followed by a separate bounded MP3 conversion phase (`CONVERT_CONCURRENCY`, default 2) after every download finishes. Previously tracks were processed one at a time, download-then-convert.
+- `MAX_PLAYLIST_SIZE` default raised from 200 to 1000; playlist metadata now requests up to `PROBE_MAX_ENTRIES` (5000) so selections are not silently truncated.
+- Progress events carry an `overall` percentage so the UI stays correct when tracks finish out of order.
+
 ## [0.1.0] — 2026-11-30
 
 ### Added

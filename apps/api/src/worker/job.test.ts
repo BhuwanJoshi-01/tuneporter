@@ -17,7 +17,7 @@ afterEach(async () => {
   await rm(dir, { recursive: true, force: true });
 });
 
-const stubExecutor: Executor = async (_command, args, onLine) => {
+const stubExecutor: Executor = async (command, args, onLine) => {
   if (args.includes("--dump-single-json")) {
     return {
       code: 0,
@@ -32,16 +32,20 @@ const stubExecutor: Executor = async (_command, args, onLine) => {
       stderr: "",
     };
   }
+  if (command === "ffmpeg") {
+    const output = String(args.at(-1) ?? "out.mp3");
+    await writeFile(output, "fake encoded audio");
+    return { code: 0, stdout: "", stderr: "" };
+  }
   const outIndex = args.indexOf("-o");
   const template = String(args[outIndex + 1] ?? "out.%(ext)s");
   const url = String(args.at(-1) ?? "");
   const id = new URL(url).searchParams.get("v") ?? "unknown";
-  const ext = args.includes("--extract-audio") ? "mp3" : "mp4";
+  const ext = args.includes("--merge-output-format") ? "mp4" : "webm";
   const target = template.replace("%(id)s", id).replace("%(ext)s", ext);
   await writeFile(target, "fake audio data");
   onLine("TP|download|5|10|1MiB/s|2");
   onLine("TP|download|10|10|1MiB/s|0");
-  if (ext === "mp3") onLine("[ExtractAudio] Destination: track");
   return { code: 0, stdout: "", stderr: "" };
 };
 
@@ -81,6 +85,10 @@ function makeCtx(overrides: Partial<JobContext> = {}): {
     cookiesFile: null,
     ytdlpBin: "yt-dlp",
     ffmpegBin: "ffmpeg",
+    playerClient: null,
+    fallbackClient: "android",
+    downloadConcurrency: 2,
+    convertConcurrency: 2,
     setProgress: (value) => progress.push(value),
     publishFile: (filePath, fileName, format, count): JobResult => ({
       token: "token",
@@ -143,5 +151,121 @@ describe("executeJob", () => {
     for (let i = 1; i < progress.length; i += 1) {
       expect(progress[i] ?? 0).toBeGreaterThanOrEqual(progress[i - 1] ?? 0);
     }
+  });
+
+  it("retries with the fallback client when the preferred stream returns 403", async () => {
+    let downloadCalls = 0;
+    const flaky: Executor = async (command, args, onLine) => {
+      if (args.includes("--dump-single-json")) {
+        return {
+          code: 0,
+          stdout: JSON.stringify({
+            id: "PL1234567890",
+            title: "Test playlist",
+            entries: [{ id: "abcdefghijk", title: "First track", duration: 100 }],
+          }),
+          stderr: "",
+        };
+      }
+      if (command === "ffmpeg") {
+        await writeFile(String(args.at(-1) ?? "out.mp3"), "audio");
+        return { code: 0, stdout: "", stderr: "" };
+      }
+      downloadCalls += 1;
+      if (downloadCalls === 1) {
+        onLine("ERROR: unable to download video data: HTTP Error 403: Forbidden");
+        return { code: 1, stdout: "", stderr: "HTTP Error 403: Forbidden" };
+      }
+      const outIndex = args.indexOf("-o");
+      const template = String(args[outIndex + 1] ?? "out.%(ext)s");
+      await writeFile(template.replace("%(id)s", "abcdefghijk").replace("%(ext)s", "webm"), "audio");
+      return { code: 0, stdout: "", stderr: "" };
+    };
+
+    const { ctx, events } = makeCtx({ executor: flaky });
+    const result = await executeJob(makeJob({ entryIds: ["abcdefghijk"] }), ctx);
+    expect(result.count).toBe(1);
+    expect(downloadCalls).toBe(2);
+    expect(
+      events.some((event) => event.type === "worker.note" && event.level === "warn" && /403/.test(event.message)),
+    ).toBe(true);
+    expect(
+      events.some((event) => event.type === "worker.note" && /Compatible stream used/.test(event.message)),
+    ).toBe(true);
+  });
+
+  it("retries with tv_embedded when no format is available under load", async () => {
+    let calls = 0;
+    const flaky: Executor = async (command, args, onLine) => {
+      if (args.includes("--dump-single-json")) {
+        return {
+          code: 0,
+          stdout: JSON.stringify({
+            id: "PL1234567890",
+            title: "Test playlist",
+            entries: [{ id: "abcdefghijk", title: "First track", duration: 100 }],
+          }),
+          stderr: "",
+        };
+      }
+      if (command === "ffmpeg") {
+        await writeFile(String(args.at(-1) ?? "out.mp3"), "audio");
+        return { code: 0, stdout: "", stderr: "" };
+      }
+      calls += 1;
+      if (calls === 1) {
+        onLine("ERROR: [youtube] abcdefghijk: Requested format is not available. Use --list-formats");
+        return { code: 1, stdout: "", stderr: "Requested format is not available" };
+      }
+      const template = String(args[args.indexOf("-o") + 1] ?? "out.%(ext)s");
+      await writeFile(template.replace("%(id)s", "abcdefghijk").replace("%(ext)s", "webm"), "audio");
+      return { code: 0, stdout: "", stderr: "" };
+    };
+
+    const { ctx, events } = makeCtx({ executor: flaky });
+    const result = await executeJob(makeJob({ entryIds: ["abcdefghijk"] }), ctx);
+    expect(result.count).toBe(1);
+    expect(calls).toBe(2);
+    expect(events.some((event) => /tv_embedded/.test(event.message))).toBe(true);
+  });
+
+  it("caps parallel downloads at the configured concurrency", async () => {
+    let active = 0;
+    let peak = 0;
+    const slow: Executor = async (command, args, onLine) => {
+      if (args.includes("--dump-single-json")) {
+        return {
+          code: 0,
+          stdout: JSON.stringify({
+            id: "PL1234567890",
+            title: "Test playlist",
+            entries: [
+              { id: "abcdefghijk", title: "First", duration: 10 },
+              { id: "klmnopqrstu", title: "Second", duration: 10 },
+              { id: "uvwxyz12345", title: "Third", duration: 10 },
+            ],
+          }),
+          stderr: "",
+        };
+      }
+      if (command === "ffmpeg") {
+        await writeFile(String(args.at(-1) ?? "out.mp3"), "audio");
+        return { code: 0, stdout: "", stderr: "" };
+      }
+      active += 1;
+      peak = Math.max(peak, active);
+      await new Promise((resolve) => setTimeout(resolve, 25));
+      active -= 1;
+      const template = String(args[args.indexOf("-o") + 1] ?? "out.%(ext)s");
+      const id = new URL(String(args.at(-1) ?? "https://x/?v=unknown")).searchParams.get("v") ?? "unknown";
+      await writeFile(template.replace("%(id)s", id).replace("%(ext)s", "webm"), "audio");
+      return { code: 0, stdout: "", stderr: "" };
+    };
+
+    const { ctx } = makeCtx({ executor: slow, downloadConcurrency: 2 });
+    const result = await executeJob(makeJob(), ctx);
+    expect(result.count).toBe(3);
+    expect(peak).toBeLessThanOrEqual(2);
+    expect(peak).toBeGreaterThan(1);
   });
 });

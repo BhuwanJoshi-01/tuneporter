@@ -28,7 +28,12 @@ export function extractJson(stdout: string): unknown {
   }
 }
 
-export function probeArgs(url: string, maxEntries: number, cookiesFile: string | null): string[] {
+export function probeArgs(
+  url: string,
+  maxEntries: number,
+  cookiesFile: string | null,
+  playerClient: string | null = null,
+): string[] {
   return [
     "--dump-single-json",
     "--flat-playlist",
@@ -37,6 +42,7 @@ export function probeArgs(url: string, maxEntries: number, cookiesFile: string |
     "--playlist-end",
     String(maxEntries),
     ...(cookiesFile ? ["--cookies", cookiesFile] : []),
+    ...(playerClient ? ["--extractor-args", `youtube:player_client=${playerClient}`] : []),
     url,
   ];
 }
@@ -48,8 +54,9 @@ export async function probeSource(
   maxEntries: number,
   cookiesFile: string | null,
   ytdlpBin: string = "yt-dlp",
+  playerClient: string | null = null,
 ): Promise<ProbeOutcome> {
-  const result = await executor(ytdlpBin, probeArgs(url, maxEntries, cookiesFile), () => {});
+  const result = await executor(ytdlpBin, probeArgs(url, maxEntries, cookiesFile, playerClient), () => {});
   if (result.code !== 0) {
     const last = result.stderr.split("\n").filter(Boolean).slice(-1)[0] ?? "yt-dlp failed";
     return { ok: false, reason: "probe-failed", message: last.slice(0, 400) };

@@ -26,6 +26,54 @@ Test the downloader directly:
 yt-dlp --dump-single-json --flat-playlist --skip-download '<url>' | head -c 500
 ```
 
+## "ERROR: unable to download video data: HTTP Error 403: Forbidden"
+
+This is a YouTube delivery restriction, not a bug in your link. YouTube frequently blocks unauthenticated DASH streams (the higher-quality audio/video formats) from some networks and IP ranges. The progressive stream usually still works.
+
+What Tuneporter does automatically:
+
+1. It attempts the preferred client (yt-dlp's default, or `YTDLP_PLAYER_CLIENT` if set).
+2. If that stream returns 403, it prints `HTTP 403 from the preferred stream · retrying with a compatible YouTube client` in the terminal and retries with `YTDLP_FALLBACK_CLIENT` (`android` by default).
+3. If the retry succeeds, it prints a second warning: MP4 may be capped at 360p. MP3 quality is unaffected.
+
+If you need the original resolution, do one of these:
+
+- **Supply your own cookies.** Export a Netscape-format `cookies.txt` from a browser where you are signed in to YouTube, mount it read-only, and set `YTDLP_COOKIES_FILE`. Treat that file as a credential: never commit it.
+- **Choose another client.** Set `YTDLP_PLAYER_CLIENT` to a client that works from your network, for example `tv_embedded`. Test it first:
+
+  ```bash
+  yt-dlp --no-playlist --no-warnings -F \
+    --extractor-args 'youtube:player_client=tv_embedded' '<url>'
+  ```
+
+- **Update yt-dlp.** YouTube changes its delivery rules often. `python3 -m pip install -U yt-dlp` inside the container image, or rebuild the image (`docker compose up -d --build`).
+
+If both attempts fail with 403, the IP is likely being rate limited. Wait a while, reduce `MAX_CONCURRENT_JOBS`, or run the API from a different network. Tuneporter does not bypass paywalls, age gates or access controls.
+
+## The playlist shows fewer tracks than expected
+
+YouTube serves playlists in pages of about 100 entries. Older yt-dlp versions only read the first page, so a 475-video playlist appears as exactly 100 videos — even though the metadata reports `playlist_count: 475`. This was a yt-dlp bug, fixed in **2026.8.19** (upstream issue #16943 / PR #16948).
+
+Tuneporter's probe asks for up to `PROBE_MAX_ENTRIES` (5000) and the job cap is `MAX_PLAYLIST_SIZE` (1000), so neither of those is the 100 you are seeing. Check your version and the real count:
+
+```bash
+yt-dlp --version
+yt-dlp --flat-playlist --dump-single-json --playlist-end 5000 '<playlist-url>' |
+  python3 -c 'import sys,json; d=json.load(sys.stdin); print(d.get("playlist_count"), len(d.get("entries") or []))'
+```
+
+The two numbers should match. If they don't, upgrade yt-dlp:
+
+```bash
+python3 -m pip install -U yt-dlp          # system install
+# or, for the project-local install:
+/home/bhuwan/tuneporter/.venv/bin/pip install -U yt-dlp
+```
+
+The Docker image installs `yt-dlp>=2026.8.19`, so rebuilding (`docker compose up -d --build`) also fixes it. Restart the API after upgrading — it resolves `yt-dlp` from `PATH` when a job starts.
+
+The UI now also shows a clear error if a selection exceeds `MAX_PLAYLIST_SIZE` rather than silently cutting it off.
+
 ## "Video unavailable" or sign-in errors
 
 Tuneporter does not bypass age gates, member-only content, paywalls or DRM. If you have legitimate access, you can supply your own cookies:

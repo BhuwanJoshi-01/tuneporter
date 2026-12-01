@@ -1,13 +1,15 @@
 import { motion } from "framer-motion";
+import type { Health } from "../lib/api.js";
 
 interface Props {
   demo: boolean;
   onToggleDemo: () => void;
+  health: Health | null;
 }
 
 const REPO = "https://github.com/BhuwanJoshi-01/tuneporter";
 
-export function Header({ demo, onToggleDemo }: Props) {
+export function Header({ demo, onToggleDemo, health }: Props) {
   return (
     <motion.header
       initial={{ opacity: 0, y: -10 }}
@@ -29,9 +31,17 @@ export function Header({ demo, onToggleDemo }: Props) {
       </a>
 
       <nav className="flex items-center gap-2 sm:gap-4" aria-label="Main navigation">
+        <span
+          className="pill mono hidden sm:inline-flex"
+          title="Worker status from the API health endpoint"
+          aria-live="polite"
+        >
+          <span className={demo ? "h-1.5 w-1.5 rounded-full bg-amber" : health ? "live-dot" : "h-1.5 w-1.5 rounded-full bg-rose"} />
+          {demo ? "demo worker" : health ? `worker ${health.queue.active} active` : "worker offline"}
+        </span>
         <a className="hidden text-xs text-muted transition hover:text-mint sm:block" href={`${REPO}#readme`}>Docs</a>
         <a className="hidden text-xs text-muted transition hover:text-mint sm:block" href={`${REPO}/blob/main/docs/CLI.md`}>CLI</a>
-        <a className="hidden text-xs text-muted transition hover:text-mint sm:block" href={REPO}>GitHub</a>
+        <a className="text-xs text-muted transition hover:text-mint" href={REPO}>GitHub</a>
         <button
           type="button"
           onClick={onToggleDemo}

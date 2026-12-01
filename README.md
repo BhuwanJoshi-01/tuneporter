@@ -26,7 +26,9 @@ pnpm install && pnpm dev
 - **Select what matters.** Download every track or tick only the ones you want. Selection is by video id, so duplicates in a playlist are handled correctly.
 - **MP3 or MP4, both ways.** MP3 at 128/192/320 kbps, MP4 at 360p/720p/1080p. Both formats work for single videos and for playlists.
 - **ZIP for playlists.** More than one track is packed into a streaming ZIP archive with numbered, filesystem-safe names. A single track downloads as one file.
+- **Two-phase parallel pipeline.** All tracks download first in a bounded pool, then MP3 conversion runs in a second bounded pool. Long playlists are fast without spawning hundreds of processes.
 - **A real terminal, not a fake animation.** Every line comes from the worker over Server-Sent Events: resolving, fetching, progress, codec, ZIP, ready. Reconnecting replays the log.
+- **Refresh- and restart-safe.** The browser restores its session after a refresh, and the API persists jobs, logs and download tokens to `DATA_DIR/state.json`. A job interrupted by a restart is re-queued automatically and shown as resuming.
 - **Beautiful loading states.** Skeleton track lists while probing, a live progress bar, and a terminal with timestamps, level colours and a copy-log button.
 - **No ads, no tracking.** No external fonts, no thumbnails from third parties, no cookies, no analytics, no accounts. The only network call is to your own API.
 - **Demo mode.** The static site can show the whole flow without a backend. It is labelled as a simulation and produces no files.
@@ -131,11 +133,16 @@ All settings are environment variables. Defaults are safe for local use.
 | `CORS_ORIGIN` | localhost + Pages | Comma-separated allowed browser origins |
 | `DATA_DIR` | `./data` | Where jobs and finished files live |
 | `FILE_TTL_MS` | `3600000` | How long a finished file stays downloadable |
-| `MAX_PLAYLIST_SIZE` | `200` | Track cap per job |
-| `MAX_CONCURRENT_JOBS` | `2` | Parallel workers |
+| `MAX_PLAYLIST_SIZE` | `1000` | Track cap per job |
+| `PROBE_MAX_ENTRIES` | `5000` | Metadata entries requested from YouTube |
+| `MAX_CONCURRENT_JOBS` | `2` | Parallel jobs |
+| `TRACK_CONCURRENCY` | `2` | Parallel downloads inside a job |
+| `CONVERT_CONCURRENCY` | `2` | Parallel MP3 conversions after downloads |
 | `RATE_LIMIT_PER_MINUTE` | `30` | Probes and job starts per IP per minute |
 | `YTDLP_BIN` / `FFMPEG_BIN` | from `PATH` | Executable locations |
 | `YTDLP_COOKIES_FILE` | unset | Optional Netscape cookies file for restricted sessions |
+| `YTDLP_PLAYER_CLIENT` | yt-dlp default | Preferred YouTube client for downloads |
+| `YTDLP_FALLBACK_CLIENT` | `android` | Client used when a stream returns HTTP 403 |
 | `VITE_API_URL` | dev proxy | API base URL baked into the static frontend |
 
 Full table: [docs/CONFIGURATION.md](docs/CONFIGURATION.md). Deployment: [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
@@ -155,6 +162,7 @@ No test contacts YouTube. The worker takes an injectable executor, so tests feed
 - [Architecture](docs/ARCHITECTURE.md) — components, event lifecycle, storage and limits
 - [API reference](docs/API.md) — every endpoint with examples
 - [CLI](docs/CLI.md) — probe, download and health commands
+- [FAQ](docs/FAQ.md) — answers about hosting, files, privacy and limits
 - [Formats](docs/FORMATS.md) — what MP3 and MP4 mean here, and how ZIPs are named
 - [Configuration](docs/CONFIGURATION.md) — every environment variable
 - [Deployment](docs/DEPLOYMENT.md) — Docker, GitHub Pages, CORS and reverse proxy
@@ -164,7 +172,7 @@ No test contacts YouTube. The worker takes an injectable executor, so tests feed
 
 ## Limitations / out of scope
 
-- **One instance, in-memory state.** Jobs, events and tokens live in process memory. A restart loses in-flight jobs; Redis persistence is on the [roadmap](docs/ROADMAP.md).
+- **One instance, one API.** Jobs, events and tokens are snapshotted to `DATA_DIR/state.json` and restored on restart; an interrupted job is re-queued from the beginning. Multi-instance Redis persistence is on the [roadmap](docs/ROADMAP.md).
 - **No authentication or multi-user quotas.** There is a per-IP rate limit only. Put the API behind a reverse proxy if it is public.
 - **YouTube can change.** Login-required, age-restricted, member-only or region-blocked videos may need `YTDLP_COOKIES_FILE`; Tuneporter does not attempt to defeat those checks.
 - **No editing, metadata tagging or album art.** The output is the audio or video stream, numbered for playlist order.
