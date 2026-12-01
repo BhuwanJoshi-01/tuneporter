@@ -1,5 +1,5 @@
 import { createReadStream } from "node:fs";
-import { mkdir, stat } from "node:fs/promises";
+import { mkdir, rm, stat } from "node:fs/promises";
 import path from "node:path";
 import cors from "@fastify/cors";
 import Fastify, { type FastifyInstance } from "fastify";
@@ -10,11 +10,13 @@ import {
   isQualityForFormat,
   MAX_PLAYLIST_SIZE,
   parseYouTubeUrl,
+  type JobEvent,
   type JobRequest,
 } from "@tuneporter/shared";
 import { config } from "./config.js";
 import { EventBus, makeEvent } from "./events.js";
 import { FileRegistry } from "./files.js";
+import { StatePersistence } from "./persistence.js";
 import { JobQueue } from "./queue.js";
 import { RateLimiter } from "./rateLimit.js";
 import { JobStore } from "./store.js";
@@ -42,22 +44,42 @@ export async function createApp(): Promise<FastifyInstance> {
   const workRoot = path.join(config.dataDir, "jobs");
   await mkdir(workRoot, { recursive: true });
 
+  const persistence = new StatePersistence(path.join(config.dataDir, "state.json"), () => ({
+    version: 1 as const,
+    jobs: store.snapshot(),
+    events: bus.snapshot(),
+    files: files.snapshot(),
+  }));
+  const saved = await persistence.load();
+  store.hydrate(saved.jobs);
+  bus.hydrate(saved.events);
+  files.hydrate(saved.files);
+
+  const publish = (event: JobEvent): void => {
+    bus.publish(event);
+    persistence.schedule();
+  };
+
   const queue = new JobQueue(config.maxConcurrentJobs, async (job) => {
     store.update(job.id, { state: "running", progress: 0 });
-    bus.publish(
+    publish(
       makeEvent("worker.note", "info", "Worker picked up the job · yt-dlp and ffmpeg are ready", job.id),
     );
     const workDir = path.join(workRoot, job.id);
     try {
       const result = await executeJob(job, {
         executor: realExecutor,
-        emit: (event) => bus.publish(event),
+        emit: (event) => publish(event),
         now: () => new Date().toISOString(),
         workDir,
         maxEntries: config.maxPlaylistSize,
         cookiesFile: config.cookiesFile,
         ytdlpBin: config.ytdlpBin,
         ffmpegBin: config.ffmpegBin,
+        playerClient: config.playerClient,
+        fallbackClient: config.fallbackClient,
+        downloadConcurrency: config.trackConcurrency,
+        convertConcurrency: config.convertConcurrency,
         setProgress: (progress) => {
           store.update(job.id, { progress });
         },
@@ -65,7 +87,7 @@ export async function createApp(): Promise<FastifyInstance> {
           files.register(filePath, fileName, format, count),
       });
       store.update(job.id, { state: "ready", progress: 100, result });
-      bus.publish(
+      publish(
         makeEvent(
           "job.ready",
           "success",
@@ -76,9 +98,20 @@ export async function createApp(): Promise<FastifyInstance> {
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       store.update(job.id, { state: "error", error: message });
-      bus.publish(makeEvent("job.error", "error", message, job.id));
+      publish(makeEvent("job.error", "error", message, job.id));
     }
   });
+
+  // A restart cannot resume a killed yt-dlp process, but it can re-queue the job
+  // with the same parameters. Keep the old events and append an explicit note.
+  for (const job of store.snapshot()) {
+    if (job.state !== "queued" && job.state !== "running") continue;
+    await rm(path.join(workRoot, job.id), { recursive: true, force: true });
+    publish(makeEvent("worker.note", "warn", "API restarted · resuming this job from the beginning", job.id));
+    store.update(job.id, { state: "queued", progress: 0, error: null });
+    queue.push(job);
+  }
+  await persistence.save();
 
   app.get("/api/health", async () => ({
     ok: true,
@@ -101,9 +134,10 @@ export async function createApp(): Promise<FastifyInstance> {
       url,
       parsed.canonical,
       realExecutor,
-      config.maxPlaylistSize,
+      config.probeMaxEntries,
       config.cookiesFile,
       config.ytdlpBin,
+      config.playerClient,
     );
     if (!outcome.ok) {
       return reply.code(502).send({ ok: false, reason: outcome.reason, message: outcome.message });
@@ -141,7 +175,7 @@ export async function createApp(): Promise<FastifyInstance> {
 
     const requestPayload: JobRequest = { sourceUrl, entryIds, format, quality };
     const job = store.create(requestPayload);
-    bus.publish(makeEvent("job.queued", "info", "Job queued · waiting for a worker", job.id));
+    publish(makeEvent("job.queued", "info", "Job queued · waiting for a worker", job.id));
     queue.push(job);
     return { ok: true, id: job.id };
   });
@@ -195,10 +229,12 @@ export async function createApp(): Promise<FastifyInstance> {
     files.sweep();
     store.sweep((job) => new Date(job.result?.expiresAt ?? job.createdAt).getTime() <= Date.now());
     limiter.sweep();
+    persistence.schedule();
   }, 60_000);
   sweeper.unref();
   app.addHook("onClose", async () => {
     clearInterval(sweeper);
+    await persistence.save();
   });
 
   return app;

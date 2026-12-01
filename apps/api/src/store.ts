@@ -4,6 +4,14 @@ import type { Job, JobRequest } from "@tuneporter/shared";
 export class JobStore {
   private readonly jobs = new Map<string, Job>();
 
+  hydrate(jobs: readonly Job[]): void {
+    for (const job of jobs) this.jobs.set(job.id, job);
+  }
+
+  snapshot(): Job[] {
+    return Array.from(this.jobs.values());
+  }
+
   create(request: JobRequest): Job {
     const now = new Date().toISOString();
     const job: Job = {
