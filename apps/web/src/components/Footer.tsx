@@ -2,7 +2,7 @@ const REPO = "https://github.com/BhuwanJoshi-01/tuneporter";
 
 export function Footer() {
   return (
-    <footer className="mx-auto w-full max-w-5xl border-t border-white/5 px-5 py-8 sm:px-8">
+    <footer aria-label="Site footer" className="mx-auto w-full max-w-5xl border-t border-white/5 px-5 py-8 sm:px-8">
       <div className="flex flex-col gap-4 text-xs text-muted sm:flex-row sm:items-center sm:justify-between">
         <p>
           <span className="mono text-white">tuneporter</span> · MIT licensed · no ads, no cookies, no analytics

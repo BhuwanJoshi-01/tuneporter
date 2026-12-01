@@ -1,9 +1,9 @@
-FROM node:22-bookworm-slim
+FROM node:25-bookworm-slim
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates ffmpeg python3 python3-pip \
     && rm -rf /var/lib/apt/lists/* \
-    && python3 -m pip install --break-system-packages --no-cache-dir --upgrade yt-dlp \
+    && python3 -m pip install --break-system-packages --no-cache-dir --upgrade 'yt-dlp>=2026.8.19' \
     && corepack enable
 
 WORKDIR /app

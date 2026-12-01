@@ -22,7 +22,7 @@ export function TrackList({ probe, selected, onToggle, onSelectAll, onClear }: P
           <h2 className="mt-1 text-lg font-semibold text-white">{probe.title}</h2>
         </div>
         <div className="flex items-center gap-2 text-xs">
-          <span className="pill mono">{probe.entries.length} tracks</span>
+          <span className="pill mono">{probe.entries.length} {probe.entries.length === 1 ? "track" : "tracks"}</span>
           <button type="button" className="btn-ghost" onClick={allSelected ? onClear : onSelectAll}>
             {allSelected ? "Clear all" : "Select all"}
           </button>
