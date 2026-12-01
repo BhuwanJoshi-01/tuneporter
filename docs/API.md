@@ -95,6 +95,18 @@ Errors: `400` for a bad URL, format/quality mismatch or invalid selection; `429`
 
 States: `queued`, `running`, `ready`, `error`.
 
+## `POST /api/jobs/:id/resume`
+
+Re-queues a failed job. Any finished or raw files already in the job's work directory are imported into the download cache first, so completed tracks are skipped instead of downloaded again.
+
+```json
+{ "ok": true, "id": "2a006d13-…" }
+```
+
+The recovery count is published in the terminal as a `worker.note` once the worker starts.
+
+Returns `409` if the job is already queued or running, and `404` if it does not exist.
+
 ## `GET /api/jobs/:id/events`
 
 Server-Sent Events. `Content-Type: text/event-stream`. Replays stored events, then streams new ones. Every message uses the `message` event name with a JSON payload:

@@ -14,6 +14,12 @@ The browser saves the active job id and the whole selection in `localStorage`. O
 
 A killed process cannot resume mid-file, so an interrupted job starts again from track one. Everything else — parameters, history and the finished-file token — survives.
 
+## What if a track fails in the middle of a playlist?
+
+The job stops with an error and shows a **Resume · skip already downloaded tracks** button. Pressing it re-queues the same job; every track already on disk (including the 135 files left by an interrupted run) is imported into `DATA_DIR/cache`, so only the missing tracks are downloaded. Re-pasting the same playlist and pressing Start does the same thing.
+
+A 403 on one track is usually YouTube rate limiting. Resume after a short pause rather than restarting the whole playlist.
+
 ## Can I download a playlist as separate MP3 files?
 
 Yes. Choose MP3 and press start. Any selection with more than one track is packed into a ZIP with numbered files. A single track is delivered as one MP3.

@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import { mkdir, readdir, stat, unlink } from "node:fs/promises";
 import path from "node:path";
 import {
@@ -14,6 +15,7 @@ import {
   type LogLevel,
   type VideoEntry,
 } from "@tuneporter/shared";
+import { TrackCache } from "../cache.js";
 import { makeEvent } from "../events.js";
 import { createZip, type ArchiveFile } from "./archive.js";
 import { probeSource } from "./probe.js";
@@ -36,6 +38,8 @@ export interface JobContext {
   downloadConcurrency: number;
   /** Parallel ffmpeg conversions after the download phase. */
   convertConcurrency: number;
+  /** Reuses previously downloaded tracks across jobs and restarts. */
+  cache: TrackCache;
   setProgress: (percent: number) => void;
   publishFile: (filePath: string, fileName: string, format: Format, count: number) => JobResult;
 }
@@ -186,6 +190,16 @@ export async function executeJob(job: Job, ctx: JobContext): Promise<JobResult> 
         { index: position, total: selected.length },
       );
 
+      const cachedRaw = ctx.cache.get(entry.id, job.request.format, job.request.quality, "raw");
+      if (cachedRaw && existsSync(cachedRaw)) {
+        emit("worker.note", "info", `  cache hit · ${entry.id} already downloaded`);
+        progressByEntry.set(entry.id, 100);
+        const overall = overallDownload();
+        ctx.setProgress(overall);
+        emit("download.done", "success", `  cache hit · ${entry.id}`, { index: position, overall });
+        return { entry, rawPath: cachedRaw };
+      }
+
       let convertStarted = false;
 
       const runAttempt = async (
@@ -305,6 +319,11 @@ export async function executeJob(job: Job, ctx: JobContext): Promise<JobResult> 
 
       progressByEntry.set(entry.id, 100);
       const rawPath = path.join(ctx.workDir, rawName);
+      const rawExtension = rawName.slice(rawName.lastIndexOf(".") + 1);
+      ctx.cache.put(entry.id, job.request.format, job.request.quality, "raw", rawPath, rawExtension);
+      if (job.request.format === "mp4") {
+        ctx.cache.put(entry.id, "mp4", job.request.quality, "final", rawPath, "mp4");
+      }
       const info = await stat(rawPath);
       const overall = overallDownload();
       ctx.setProgress(overall);
@@ -329,6 +348,17 @@ export async function executeJob(job: Job, ctx: JobContext): Promise<JobResult> 
     files = await mapWithConcurrency(downloaded, ctx.convertConcurrency, async ({ entry, rawPath }, index) => {
       const position = index + 1;
       emit("convert.start", "info", `[${position}/${downloaded.length}] ${entry.title}`, { index: position });
+
+      const cachedFinal = ctx.cache.get(entry.id, "mp3", job.request.quality, "final");
+      if (cachedFinal && existsSync(cachedFinal)) {
+        await unlink(rawPath).catch(() => undefined);
+        converted += 1;
+        const overall = clampPercent(70 + (25 * converted) / downloaded.length);
+        ctx.setProgress(overall);
+        emit("convert.done", "success", `  MP3 ready from cache · ${entry.title}`, { index: position, overall });
+        return { path: cachedFinal, name: safeName(entry.title, entry.index, "mp3") };
+      }
+
       const mp3Path = path.join(ctx.workDir, `${entry.id}.mp3`);
       const result = await ctx.executor(
         ctx.ffmpegBin,
@@ -336,6 +366,7 @@ export async function executeJob(job: Job, ctx: JobContext): Promise<JobResult> 
         () => {},
       );
       if (result.code !== 0) throw new Error(`Could not convert ${entry.title} to MP3.`);
+      ctx.cache.put(entry.id, "mp3", job.request.quality, "final", mp3Path, "mp3");
       await unlink(rawPath).catch(() => undefined);
       converted += 1;
       const overall = clampPercent(70 + (25 * converted) / downloaded.length);

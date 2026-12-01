@@ -48,6 +48,14 @@ The browser stores the same session (`jobId`, URL, probe result, selection, form
 
 A restart cannot resume a killed ffmpeg/yt-dlp *process*, so an in-flight job is retried from the beginning. Its identity, parameters, log history and eventual download link are preserved.
 
+## Download cache (idempotency)
+
+`DATA_DIR/cache` stores every downloaded stream and converted output as `<video-id>-<phase>-<quality>.<ext>`, where `phase` is `raw` or `final`. The files are their own index, so no separate database is needed.
+
+Before downloading a track the worker checks for a cached raw stream and skips yt-dlp on a hit. Before converting it checks for a cached final MP3 and skips ffmpeg on a hit. The result is that re-running a URL, retrying after a 403, or resuming a failed job never downloads the same track twice.
+
+`POST /api/jobs/:id/resume` imports any valid files left in a failed job's work directory into the cache, re-queues the job and publishes a note saying how many tracks were recovered. The browser shows a **Resume** button on a failed job.
+
 ## Concurrency and limits
 
 `JobQueue` runs at most `MAX_CONCURRENT_JOBS` jobs at a time and keeps the rest pending in memory.

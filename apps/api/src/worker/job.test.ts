@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import type { Job, JobEvent, JobRequest, JobResult } from "@tuneporter/shared";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { TrackCache } from "../cache.js";
 import { executeJob, type JobContext } from "./job.js";
 import type { Executor } from "./runner.js";
 
@@ -89,6 +90,7 @@ function makeCtx(overrides: Partial<JobContext> = {}): {
     fallbackClient: "android",
     downloadConcurrency: 2,
     convertConcurrency: 2,
+    cache: new TrackCache(path.join(dir, "cache")),
     setProgress: (value) => progress.push(value),
     publishFile: (filePath, fileName, format, count): JobResult => ({
       token: "token",
@@ -227,6 +229,44 @@ describe("executeJob", () => {
     expect(result.count).toBe(1);
     expect(calls).toBe(2);
     expect(events.some((event) => /tv_embedded/.test(event.message))).toBe(true);
+  });
+
+  it("skips tracks that are already in the download cache", async () => {
+    const cache = new TrackCache(path.join(dir, "cache2"));
+    await writeFile(path.join(dir, "seed.webm"), "audio");
+    cache.put("abcdefghijk", "mp3", "192k", "raw", path.join(dir, "seed.webm"), "webm");
+
+    let downloadCalls = 0;
+    const stub: Executor = async (command, args, onLine) => {
+      if (args.includes("--dump-single-json")) {
+        return {
+          code: 0,
+          stdout: JSON.stringify({
+            id: "PL1234567890",
+            title: "Test playlist",
+            entries: [
+              { id: "abcdefghijk", title: "First", duration: 10 },
+              { id: "klmnopqrstu", title: "Second", duration: 10 },
+            ],
+          }),
+          stderr: "",
+        };
+      }
+      if (command === "ffmpeg") {
+        await writeFile(String(args.at(-1) ?? "out.mp3"), "audio");
+        return { code: 0, stdout: "", stderr: "" };
+      }
+      downloadCalls += 1;
+      const template = String(args[args.indexOf("-o") + 1] ?? "out.%(ext)s");
+      const id = new URL(String(args.at(-1) ?? "https://x/?v=unknown")).searchParams.get("v") ?? "unknown";
+      await writeFile(template.replace("%(id)s", id).replace("%(ext)s", "webm"), "audio");
+      return { code: 0, stdout: "", stderr: "" };
+    };
+
+    const { ctx } = makeCtx({ executor: stub, cache });
+    const result = await executeJob(makeJob({ entryIds: ["abcdefghijk", "klmnopqrstu"] }), ctx);
+    expect(result.count).toBe(2);
+    expect(downloadCalls).toBe(1);
   });
 
   it("caps parallel downloads at the configured concurrency", async () => {

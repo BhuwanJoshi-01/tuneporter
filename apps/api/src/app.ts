@@ -1,4 +1,4 @@
-import { createReadStream } from "node:fs";
+import { createReadStream, existsSync } from "node:fs";
 import { mkdir, rm, stat } from "node:fs/promises";
 import path from "node:path";
 import cors from "@fastify/cors";
@@ -13,6 +13,7 @@ import {
   type JobEvent,
   type JobRequest,
 } from "@tuneporter/shared";
+import { TrackCache } from "./cache.js";
 import { config } from "./config.js";
 import { EventBus, makeEvent } from "./events.js";
 import { FileRegistry } from "./files.js";
@@ -29,6 +30,8 @@ const asRecord = (value: unknown): Record<string, unknown> | null =>
     ? (value as Record<string, unknown>)
     : null;
 
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 function safeFileName(name: string): string {
   return name.replace(/[\\/:*?"<>|\r\n]/g, "_").slice(0, 180);
 }
@@ -43,6 +46,7 @@ export async function createApp(): Promise<FastifyInstance> {
   const limiter = new RateLimiter(config.rateLimitPerMinute);
   const workRoot = path.join(config.dataDir, "jobs");
   await mkdir(workRoot, { recursive: true });
+  const cache = new TrackCache(path.join(config.dataDir, "cache"));
 
   const persistence = new StatePersistence(path.join(config.dataDir, "state.json"), () => ({
     version: 1 as const,
@@ -55,17 +59,25 @@ export async function createApp(): Promise<FastifyInstance> {
   bus.hydrate(saved.events);
   files.hydrate(saved.files);
 
+  const pendingResume = new Set<string>();
+
   const publish = (event: JobEvent): void => {
     bus.publish(event);
     persistence.schedule();
   };
 
   const queue = new JobQueue(config.maxConcurrentJobs, async (job) => {
+    const workDir = path.join(workRoot, job.id);
+    if (pendingResume.delete(job.id) && existsSync(workDir)) {
+      const recovered = cache.importFrom(workDir, job.request.format, job.request.quality);
+      publish(
+        makeEvent("worker.note", "info", `Recovered ${recovered} files from disk · those tracks will be skipped`, job.id),
+      );
+    }
     store.update(job.id, { state: "running", progress: 0 });
     publish(
       makeEvent("worker.note", "info", "Worker picked up the job · yt-dlp and ffmpeg are ready", job.id),
     );
-    const workDir = path.join(workRoot, job.id);
     try {
       const result = await executeJob(job, {
         executor: realExecutor,
@@ -80,6 +92,7 @@ export async function createApp(): Promise<FastifyInstance> {
         fallbackClient: config.fallbackClient,
         downloadConcurrency: config.trackConcurrency,
         convertConcurrency: config.convertConcurrency,
+        cache,
         setProgress: (progress) => {
           store.update(job.id, { progress });
         },
@@ -185,6 +198,29 @@ export async function createApp(): Promise<FastifyInstance> {
     const job = store.get(id);
     if (!job) return reply.code(404).send({ ok: false, reason: "not-found", message: "Unknown job." });
     return { ok: true, job };
+  });
+
+  app.post("/api/jobs/:id/resume", async (request, reply) => {
+    const { id } = request.params as { id: string };
+    if (!UUID_PATTERN.test(id)) {
+      return reply.code(400).send({ ok: false, reason: "bad-id", message: "Invalid job id." });
+    }
+    const limited = limiter.check(`resume:${request.ip}`);
+    if (!limited.ok) {
+      reply.header("Retry-After", String(limited.retryAfterSeconds));
+      return reply.code(429).send({ ok: false, reason: "rate-limited", message: "Too many requests." });
+    }
+    const job = store.get(id);
+    if (!job) return reply.code(404).send({ ok: false, reason: "not-found", message: "Unknown job." });
+    if (job.state === "queued" || job.state === "running") {
+      return reply.code(409).send({ ok: false, reason: "already-running", message: "This job is already active." });
+    }
+    const updated = store.update(id, { state: "queued", progress: 0, error: null });
+    if (!updated) return reply.code(404).send({ ok: false, reason: "not-found", message: "Unknown job." });
+    pendingResume.add(id);
+    publish(makeEvent("worker.note", "info", "Resume requested · recovering files from disk", id));
+    queue.push(updated);
+    return { ok: true, id };
   });
 
   app.get("/api/jobs/:id/events", async (request, reply) => {

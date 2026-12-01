@@ -16,6 +16,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 - `YTDLP_PLAYER_CLIENT` and `YTDLP_FALLBACK_CLIENT` settings, with troubleshooting guidance.
 - Session persistence: the browser restores an active job after refresh, and the API snapshots jobs, event history and file tokens to `DATA_DIR/state.json`. Interrupted jobs are re-queued on startup with a visible resume note. A worker-status pill polls `/api/health`.
+- Idempotent downloads: a filesystem cache under `DATA_DIR/cache` skips tracks already downloaded or converted, and `POST /api/jobs/:id/resume` recovers files from a failed job's work directory. The UI offers a Resume button on failure.
 
 ### Changed
 

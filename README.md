@@ -29,6 +29,7 @@ pnpm install && pnpm dev
 - **Two-phase parallel pipeline.** All tracks download first in a bounded pool, then MP3 conversion runs in a second bounded pool. Long playlists are fast without spawning hundreds of processes.
 - **A real terminal, not a fake animation.** Every line comes from the worker over Server-Sent Events: resolving, fetching, progress, codec, ZIP, ready. Reconnecting replays the log.
 - **Refresh- and restart-safe.** The browser restores its session after a refresh, and the API persists jobs, logs and download tokens to `DATA_DIR/state.json`. A job interrupted by a restart is re-queued automatically and shown as resuming.
+- **Idempotent downloads.** Every finished track is cached under `DATA_DIR/cache` by video id, format and quality. Re-running a playlist, or resuming a failed job, skips everything already on disk. A failed job can be resumed from the UI or `POST /api/jobs/:id/resume`.
 - **Beautiful loading states.** Skeleton track lists while probing, a live progress bar, and a terminal with timestamps, level colours and a copy-log button.
 - **No ads, no tracking.** No external fonts, no thumbnails from third parties, no cookies, no analytics, no accounts. The only network call is to your own API.
 - **Demo mode.** The static site can show the whole flow without a backend. It is labelled as a simulation and produces no files.
