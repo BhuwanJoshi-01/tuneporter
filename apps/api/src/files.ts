@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { statSync, unlinkSync } from "node:fs";
+import { existsSync, statSync, unlinkSync } from "node:fs";
 import type { JobResult } from "@tuneporter/shared";
 
 interface StoredFile {
@@ -13,6 +13,22 @@ export class FileRegistry {
   private readonly files = new Map<string, StoredFile>();
 
   constructor(private readonly ttlMs: number) {}
+
+  hydrate(entries: ReadonlyArray<{ token: string; path: string; fileName: string; expiresAt: number }>): void {
+    for (const entry of entries) {
+      if (entry.expiresAt > Date.now() && existsSync(entry.path)) {
+        this.files.set(entry.token, {
+          path: entry.path,
+          fileName: entry.fileName,
+          expiresAt: entry.expiresAt,
+        });
+      }
+    }
+  }
+
+  snapshot(): Array<{ token: string; path: string; fileName: string; expiresAt: number }> {
+    return Array.from(this.files, ([token, file]) => ({ token, ...file }));
+  }
 
   register(
     filePath: string,
