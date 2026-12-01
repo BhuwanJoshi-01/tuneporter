@@ -99,7 +99,7 @@ async function download(url: string): Promise<void> {
         convertConcurrency: config.convertConcurrency,
         cache: new TrackCache(path.join(config.dataDir, "cache")),
         setProgress: () => {},
-        publishFile: (filePath, fileName, fileFormat, count): JobResult => {
+        publishFile: (filePath, fileName, fileFormat, count, skipped): JobResult => {
           publishedPath = filePath;
           return {
             token: "local",
@@ -108,6 +108,7 @@ async function download(url: string): Promise<void> {
             format: fileFormat,
             count,
             expiresAt: new Date().toISOString(),
+            skipped,
           };
         },
       },

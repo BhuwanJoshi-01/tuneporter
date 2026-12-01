@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { existsSync, statSync, unlinkSync } from "node:fs";
-import type { JobResult } from "@tuneporter/shared";
+import type { JobResult, SkippedTrack } from "@tuneporter/shared";
 
 interface StoredFile {
   path: string;
@@ -36,6 +36,7 @@ export class FileRegistry {
     format: JobResult["format"],
     count: number,
     now: () => Date = () => new Date(),
+    skipped: SkippedTrack[] = [],
   ): JobResult {
     const token = randomBytes(18).toString("base64url");
     const expiresAt = new Date(now().getTime() + this.ttlMs);
@@ -47,6 +48,7 @@ export class FileRegistry {
       format,
       count,
       expiresAt: expiresAt.toISOString(),
+      skipped,
     };
   }
 

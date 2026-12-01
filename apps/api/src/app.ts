@@ -96,8 +96,8 @@ export async function createApp(): Promise<FastifyInstance> {
         setProgress: (progress) => {
           store.update(job.id, { progress });
         },
-        publishFile: (filePath, fileName, format, count) =>
-          files.register(filePath, fileName, format, count),
+        publishFile: (filePath, fileName, format, count, skipped) =>
+          files.register(filePath, fileName, format, count, undefined, skipped),
       });
       store.update(job.id, { state: "ready", progress: 100, result });
       publish(
