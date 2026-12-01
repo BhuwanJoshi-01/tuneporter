@@ -194,6 +194,41 @@ describe("executeJob", () => {
     ).toBe(true);
   });
 
+  it("retries with tv_embedded when no format is available under load", async () => {
+    let calls = 0;
+    const flaky: Executor = async (command, args, onLine) => {
+      if (args.includes("--dump-single-json")) {
+        return {
+          code: 0,
+          stdout: JSON.stringify({
+            id: "PL1234567890",
+            title: "Test playlist",
+            entries: [{ id: "abcdefghijk", title: "First track", duration: 100 }],
+          }),
+          stderr: "",
+        };
+      }
+      if (command === "ffmpeg") {
+        await writeFile(String(args.at(-1) ?? "out.mp3"), "audio");
+        return { code: 0, stdout: "", stderr: "" };
+      }
+      calls += 1;
+      if (calls === 1) {
+        onLine("ERROR: [youtube] abcdefghijk: Requested format is not available. Use --list-formats");
+        return { code: 1, stdout: "", stderr: "Requested format is not available" };
+      }
+      const template = String(args[args.indexOf("-o") + 1] ?? "out.%(ext)s");
+      await writeFile(template.replace("%(id)s", "abcdefghijk").replace("%(ext)s", "webm"), "audio");
+      return { code: 0, stdout: "", stderr: "" };
+    };
+
+    const { ctx, events } = makeCtx({ executor: flaky });
+    const result = await executeJob(makeJob({ entryIds: ["abcdefghijk"] }), ctx);
+    expect(result.count).toBe(1);
+    expect(calls).toBe(2);
+    expect(events.some((event) => /tv_embedded/.test(event.message))).toBe(true);
+  });
+
   it("caps parallel downloads at the configured concurrency", async () => {
     let active = 0;
     let peak = 0;

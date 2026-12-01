@@ -52,18 +52,27 @@ If both attempts fail with 403, the IP is likely being rate limited. Wait a whil
 
 ## The playlist shows fewer tracks than expected
 
-The probe asks YouTube for up to `PROBE_MAX_ENTRIES` (5000 by default) and the job cap is `MAX_PLAYLIST_SIZE` (1000 by default). Neither is 100, so if you see exactly 100 entries the source itself is limiting the listing. Common causes:
+YouTube serves playlists in pages of about 100 entries. Older yt-dlp versions only read the first page, so a 475-video playlist appears as exactly 100 videos — even though the metadata reports `playlist_count: 475`. This was a yt-dlp bug, fixed in **2026.8.19** (upstream issue #16943 / PR #16948).
 
-- **Private, deleted or members-only entries** are skipped in flat playlist metadata.
-- **A "mix", recommendation or channel-upload list** rather than a saved playlist. Tuneporter rejects auto-generated `RD`/`UU`/`OLAK` lists; paste the URL of the actual saved playlist.
-- **A playlist page that needs authentication.** Add `YTDLP_COOKIES_FILE` and probe again.
-- **YouTube itself returning a partial first page** from the network you are on. Check directly:
+Tuneporter's probe asks for up to `PROBE_MAX_ENTRIES` (5000) and the job cap is `MAX_PLAYLIST_SIZE` (1000), so neither of those is the 100 you are seeing. Check your version and the real count:
 
-  ```bash
-  yt-dlp --flat-playlist --dump-json '<playlist-url>' | wc -l
-  ```
+```bash
+yt-dlp --version
+yt-dlp --flat-playlist --dump-single-json --playlist-end 5000 '<playlist-url>' |
+  python3 -c 'import sys,json; d=json.load(sys.stdin); print(d.get("playlist_count"), len(d.get("entries") or []))'
+```
 
-Compare that number with the UI. If yt-dlp also reports 100, the limit is on YouTube's side, not Tuneporter's. If you need the rest, split the playlist or provide cookies. A selection above `MAX_PLAYLIST_SIZE` is now rejected with an explicit message instead of being silently cut off.
+The two numbers should match. If they don't, upgrade yt-dlp:
+
+```bash
+python3 -m pip install -U yt-dlp          # system install
+# or, for the project-local install:
+/home/bhuwan/tuneporter/.venv/bin/pip install -U yt-dlp
+```
+
+The Docker image installs `yt-dlp>=2026.8.19`, so rebuilding (`docker compose up -d --build`) also fixes it. Restart the API after upgrading — it resolves `yt-dlp` from `PATH` when a job starts.
+
+The UI now also shows a clear error if a selection exceeds `MAX_PLAYLIST_SIZE` rather than silently cutting it off.
 
 ## "Video unavailable" or sign-in errors
 

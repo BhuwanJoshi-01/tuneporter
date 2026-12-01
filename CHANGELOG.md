@@ -8,6 +8,9 @@ All notable changes to this project are documented here. The format follows [Kee
 
 - YouTube HTTP 403 on high-quality DASH streams: the worker now retries once with a compatible client (`android` by default), cleans up partial files and reports the downgrade in the terminal.
 - Progress speeds are shown in human-readable units instead of raw bytes per second.
+- MP3 jobs no longer hit a guaranteed 403 first: they start with the compatible client directly.
+- A transient "Requested format is not available" from YouTube now retries once with `tv_embedded` instead of failing the whole track.
+- Playlist pagination: require yt-dlp >= 2026.8.19 (Docker image and docs updated) so playlists with more than ~100 videos list every entry.
 
 ### Added
 

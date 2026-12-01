@@ -64,6 +64,10 @@ RATE_LIMIT_PER_MINUTE=30
 - If the API is behind a reverse proxy, make sure it forwards the client IP so `RATE_LIMIT_PER_MINUTE` is per visitor, not per proxy.
 - `YTDLP_COOKIES_FILE` is opt-in. Treat the file as a credential: mount it read-only and never commit it.
 
+### yt-dlp version
+
+Use **yt-dlp 2026.8.19 or newer**. Older versions read only the first ~100 entries of a YouTube playlist, so a 475-video playlist appears as 100. The Docker image installs a compatible version; for a local run, upgrade with `python3 -m pip install -U yt-dlp` or install into a venv and point `YTDLP_BIN` at it.
+
 ### YouTube HTTP 403
 
 YouTube sometimes returns `403 Forbidden` for the high-quality DASH streams while the progressive stream still works. Tuneporter retries once with `YTDLP_FALLBACK_CLIENT` (default `android`) and prints a warning in the terminal. That fallback may cap MP4 at 360p; MP3 is unaffected. To keep high resolutions, supply `YTDLP_COOKIES_FILE` from your own logged-in session, or set `YTDLP_PLAYER_CLIENT` to a client that works from your network. See [TROUBLESHOOTING.md](TROUBLESHOOTING.md).
