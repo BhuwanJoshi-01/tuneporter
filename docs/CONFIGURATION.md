@@ -6,6 +6,7 @@ Every setting is an environment variable. Copy `.env.example` to `.env` at the r
 
 | Variable | Default | Description |
 |---|---|---|
+| `PUBLIC_DEMO` | unset | Set to `1` to clamp all limits for an instance exposed to other people |
 | `HOST` | `0.0.0.0` | Address to bind |
 | `PORT` | `3000` | API port |
 | `CORS_ORIGIN` | `http://localhost:5173,http://localhost:4173,https://bhuwanjoshi-01.github.io` | Comma-separated browser origins allowed to call the API |
@@ -63,6 +64,10 @@ RATE_LIMIT_PER_MINUTE=30
 - Lower `FILE_TTL_MS` on a small disk. Finished files stay in `DATA_DIR/jobs/<id>/` until the sweeper removes them.
 - If the API is behind a reverse proxy, make sure it forwards the client IP so `RATE_LIMIT_PER_MINUTE` is per visitor, not per proxy.
 - `YTDLP_COOKIES_FILE` is opt-in. Treat the file as a credential: mount it read-only and never commit it.
+
+### Public demo profile
+
+`PUBLIC_DEMO=1` clamps the limits regardless of what the other variables say: at most 20 tracks per job, 50 probe entries, 1 concurrent job, 1 download worker, 1 convert worker, 10 requests per minute and a 15-minute file lifetime. The active caps are printed at startup. Copy `.env.demo.example` to `.env` to get a safe starting point. This profile is for someone who exposes their own instance; Tuneporter does not run a public instance for you.
 
 ### yt-dlp version
 
