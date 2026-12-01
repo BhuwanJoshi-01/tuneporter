@@ -8,6 +8,7 @@ export function ProbingCard() {
       className="rise mt-6 rounded-xl border border-line bg-black/30 p-5"
       role="status"
       aria-live="polite"
+      aria-busy="true"
     >
       <div className="mb-4 flex items-center gap-2 text-xs text-mint">
         <span className="live-dot" />
