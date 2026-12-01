@@ -22,8 +22,8 @@ packages/shared   pure types + URL parser + format resolver + display helpers
 
 1. **Probe.** `POST /api/probe` validates the URL with `parseYouTubeUrl`, rejects non-YouTube hosts, then runs `yt-dlp --dump-single-json --flat-playlist --skip-download --playlist-end N`. The result is a `ProbeResult` with stable entry ids.
 2. **Create.** `POST /api/jobs` validates format/quality compatibility and the selection, creates a `Job` in `JobStore`, publishes `job.queued`, and pushes it to `JobQueue`.
-3. **Run.** The queue handler runs `executeJob` with a bounded number of concurrent workers. The worker resolves the entries again (so a playlist cannot change between probe and download), then for each entry starts `yt-dlp`, parses progress lines, and emits events.
-4. **Convert.** MP3 uses yt-dlp's `ExtractAudio` postprocessor with `libmp3lame`. MP4 uses a format selector with a height ceiling and `--merge-output-format mp4`.
+3. **Run.** The queue handler runs `executeJob`. The worker resolves the entries again (so a playlist cannot change between probe and download), then downloads all selected entries in a bounded parallel pool, parsing progress and emitting both per-track and overall percentages.
+4. **Convert.** Only after every download has finished does a second bounded pool run `ffmpeg` with `libmp3lame` for MP3. MP4 was already muxed by yt-dlp during download with `--merge-output-format mp4`, so it skips this phase.
 5. **Archive.** Two or more outputs are streamed into a ZIP with `archiver`. One output is returned directly.
 6. **Publish.** `FileRegistry` mints a random token, records an expiry, and returns a `JobResult`. `GET /api/files/:token` streams the file with `Content-Disposition: attachment`.
 
@@ -46,7 +46,15 @@ Nothing is written outside `DATA_DIR`. There is no database.
 
 ## Concurrency and limits
 
-`JobQueue` runs at most `MAX_CONCURRENT_JOBS` jobs at a time and keeps the rest pending in memory. Playlists are downloaded sequentially inside a job, with progress reported per track. Caps: `MAX_PLAYLIST_SIZE` entries, `RATE_LIMIT_PER_MINUTE` probes/job starts per IP, 1 MiB JSON body limit.
+`JobQueue` runs at most `MAX_CONCURRENT_JOBS` jobs at a time and keeps the rest pending in memory.
+
+Each job has two phases:
+
+1. **Download phase** — up to `TRACK_CONCURRENCY` yt-dlp processes run in parallel. Each writes its raw stream into the job directory and reports progress with its track index and an overall percentage.
+2. **Convert phase** — after *every* download finishes, up to `CONVERT_CONCURRENCY` ffmpeg processes convert the raw audio to MP3. MP4 files were already muxed by yt-dlp, so they skip this phase.
+3. **Archive phase** — the finished files are streamed into a ZIP.
+
+A bounded pool keeps memory flat regardless of playlist length: a 1000-track job never has more than a handful of active processes. Caps: `MAX_PLAYLIST_SIZE` entries per job, `PROBE_MAX_ENTRIES` entries when listing, `RATE_LIMIT_PER_MINUTE` probes/job starts per IP, 1 MiB JSON body limit.
 
 ## Security boundaries
 

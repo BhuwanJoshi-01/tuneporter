@@ -47,7 +47,7 @@ async function probe(url: string): Promise<void> {
     url,
     parsed.canonical,
     realExecutor,
-    config.maxPlaylistSize,
+    config.probeMaxEntries,
     config.cookiesFile,
     config.ytdlpBin,
     config.playerClient,
@@ -94,6 +94,8 @@ async function download(url: string): Promise<void> {
         ffmpegBin: config.ffmpegBin,
         playerClient: config.playerClient,
         fallbackClient: config.fallbackClient,
+        downloadConcurrency: config.trackConcurrency,
+        convertConcurrency: config.convertConcurrency,
         setProgress: () => {},
         publishFile: (filePath, fileName, fileFormat, count): JobResult => {
           publishedPath = filePath;

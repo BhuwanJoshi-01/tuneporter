@@ -12,6 +12,7 @@ import {
   type JobEventType,
   type JobResult,
   type LogLevel,
+  type VideoEntry,
 } from "@tuneporter/shared";
 import { makeEvent } from "../events.js";
 import { createZip, type ArchiveFile } from "./archive.js";
@@ -27,10 +28,14 @@ export interface JobContext {
   cookiesFile: string | null;
   ytdlpBin: string;
   ffmpegBin: string;
-  /** Preferred yt-dlp YouTube client (DASH, best quality). Null uses yt-dlp's default. */
+  /** Preferred yt-dlp YouTube client. Null uses yt-dlp's default. */
   playerClient: string | null;
   /** Client tried when the preferred stream returns HTTP 403. Null disables retry. */
   fallbackClient: string | null;
+  /** Parallel downloads inside this job. */
+  downloadConcurrency: number;
+  /** Parallel ffmpeg conversions after the download phase. */
+  convertConcurrency: number;
   setProgress: (percent: number) => void;
   publishFile: (filePath: string, fileName: string, format: Format, count: number) => JobResult;
 }
@@ -48,6 +53,28 @@ function safeName(title: string, index: number, format: Format): string {
 
 function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+/** Bounded worker pool: keeps memory flat no matter how long the playlist is. */
+async function mapWithConcurrency<T, R>(
+  items: readonly T[],
+  concurrency: number,
+  worker: (item: T, index: number) => Promise<R>,
+): Promise<R[]> {
+  const results = new Array<R>(items.length);
+  let cursor = 0;
+  const poolSize = Math.max(1, Math.min(concurrency, items.length));
+  const workers = Array.from({ length: poolSize }, async () => {
+    while (true) {
+      const index = cursor;
+      cursor += 1;
+      const item = items[index];
+      if (item === undefined) return;
+      results[index] = await worker(item, index);
+    }
+  });
+  await Promise.all(workers);
+  return results;
 }
 
 interface ParsedProgress {
@@ -82,7 +109,12 @@ async function removePartialFiles(workDir: string, id: string): Promise<void> {
   }
 }
 
-/** Runs one job end to end: resolve → download → convert → archive → publish. */
+interface Downloaded {
+  entry: VideoEntry;
+  rawPath: string;
+}
+
+/** One job: resolve → parallel downloads → parallel converts → archive → publish. */
 export async function executeJob(job: Job, ctx: JobContext): Promise<JobResult> {
   const emit = (
     type: JobEventType,
@@ -110,7 +142,7 @@ export async function executeJob(job: Job, ctx: JobContext): Promise<JobResult> 
 
   if (selected.length === 0) throw new Error("None of the selected tracks could be found.");
   if (selected.length > ctx.maxEntries) {
-    throw new Error(`This source exceeds the ${ctx.maxEntries}-track limit.`);
+    throw new Error(`This selection has ${selected.length} tracks; the limit is ${ctx.maxEntries}. Narrow the selection or raise MAX_PLAYLIST_SIZE.`);
   }
 
   emit(
@@ -121,148 +153,189 @@ export async function executeJob(job: Job, ctx: JobContext): Promise<JobResult> 
   );
 
   await mkdir(ctx.workDir, { recursive: true });
-  const files: ArchiveFile[] = [];
   const ffmpegLocation = path.isAbsolute(ctx.ffmpegBin) ? ctx.ffmpegBin : null;
+  const progressByEntry = new Map<string, number>();
+  const overallDownload = (): number =>
+    clampPercent(
+      0.7 *
+        (Array.from(progressByEntry.values()).reduce((sum, value) => sum + value, 0) /
+          Math.max(1, selected.length)),
+    );
   let retriedOnce = false;
 
-  for (const [offset, entry] of selected.entries()) {
-    const position = offset + 1;
-    const overall = (offset / selected.length) * 100;
-    ctx.setProgress(clampPercent(overall));
-    emit(
-      "download.start",
-      "info",
-      `[${String(position).padStart(2, "0")}/${String(selected.length).padStart(2, "0")}] ${entry.title}`,
-      { index: position, total: selected.length },
-    );
+  emit(
+    "worker.note",
+    "info",
+    `Download phase · up to ${ctx.downloadConcurrency} ${ctx.downloadConcurrency === 1 ? "worker" : "workers"} in parallel`,
+  );
 
-    let convertStarted = false;
-
-    const runAttempt = async (
-      client: string | null,
-      progressiveFallback: boolean,
-    ): Promise<{ result: CommandResult; tail: string[] }> => {
-      const args = [
-        "--no-playlist",
-        "--no-warnings",
-        "--no-part",
-        "--newline",
-        "--progress",
-        "--progress-template",
-        `${PROGRESS_PREFIX}%(progress.status)s|%(progress.downloaded_bytes)s|%(progress.total_bytes)s|%(progress.speed)s|%(progress.eta)s`,
-        ...(ctx.cookiesFile ? ["--cookies", ctx.cookiesFile] : []),
-        ...(ffmpegLocation ? ["--ffmpeg-location", ffmpegLocation] : []),
-        "-o",
-        path.join(ctx.workDir, "%(id)s.%(ext)s"),
-      ];
-
-      if (job.request.format === "mp3") {
-        args.push(
-          "-f",
-          "bestaudio/best",
-          "--extract-audio",
-          "--audio-format",
-          "mp3",
-          "--audio-quality",
-          audioQualityFlag(isMp3Quality(job.request.quality) ? job.request.quality : "192k"),
-        );
-      } else {
-        // The android client only exposes the progressive 360p stream; the fallback
-        // must not ask for DASH formats that it cannot see.
-        const selector = progressiveFallback
-          ? "best"
-          : videoFormatSelector(isMp4Quality(job.request.quality) ? job.request.quality : "720p");
-        args.push("-f", selector, "--merge-output-format", "mp4");
-      }
-      if (client) args.push("--extractor-args", `youtube:player_client=${client}`);
-      args.push(entry.url);
-
-      const tail: string[] = [];
-      let lastPercent = -1;
-      const result = await ctx.executor(ctx.ytdlpBin, args, (line: string) => {
-        tail.push(line);
-        if (tail.length > 40) tail.shift();
-
-        if (line.startsWith("[ExtractAudio]") || line.startsWith("[ffmpeg]")) {
-          if (!convertStarted) {
-            convertStarted = true;
-            emit("convert.start", "info", "Converting audio to MP3…", { index: position });
-          }
-        }
-
-        const progress = parseProgress(line);
-        if (progress && progress.total > 0) {
-          const percent = Math.floor(clampPercent((progress.downloaded / progress.total) * 100));
-          if (percent > lastPercent && percent % 5 === 0) {
-            lastPercent = percent;
-            emit(
-              "download.progress",
-              "dim",
-              `  ${String(percent).padStart(3)}% · ${formatBytes(progress.downloaded)} / ${formatBytes(progress.total)}${progress.speed ? ` · ${progress.speed}` : ""}`,
-              { index: position, percent },
-            );
-            ctx.setProgress(clampPercent(overall + percent / selected.length));
-          }
-        }
-      });
-      return { result, tail };
-    };
-
-    let attempt = await runAttempt(ctx.playerClient, false);
-    if (isForbidden(attempt.result, attempt.tail) && ctx.fallbackClient) {
+  // ---- Phase 1: download every selected stream ---------------------------------
+  const downloaded = await mapWithConcurrency(
+    selected,
+    ctx.downloadConcurrency,
+    async (entry, index): Promise<Downloaded> => {
+      const position = index + 1;
       emit(
-        "worker.note",
-        "warn",
-        "HTTP 403 from the preferred stream · retrying with a compatible YouTube client",
-        { index: position },
+        "download.start",
+        "info",
+        `[${String(position).padStart(2, "0")}/${String(selected.length).padStart(2, "0")}] ${entry.title}`,
+        { index: position, total: selected.length },
       );
-      await removePartialFiles(ctx.workDir, entry.id);
-      attempt = await runAttempt(ctx.fallbackClient, true);
-      if (attempt.result.code === 0) {
+
+      let convertStarted = false;
+
+      const runAttempt = async (
+        client: string | null,
+        progressiveFallback: boolean,
+      ): Promise<{ result: CommandResult; tail: string[] }> => {
+        const args = [
+          "--no-playlist",
+          "--no-warnings",
+          "--no-part",
+          "--newline",
+          "--progress",
+          "--progress-template",
+          `${PROGRESS_PREFIX}%(progress.status)s|%(progress.downloaded_bytes)s|%(progress.total_bytes)s|%(progress.speed)s|%(progress.eta)s`,
+          ...(ctx.cookiesFile ? ["--cookies", ctx.cookiesFile] : []),
+          ...(ffmpegLocation ? ["--ffmpeg-location", ffmpegLocation] : []),
+          "-o",
+          path.join(ctx.workDir, "%(id)s.%(ext)s"),
+        ];
+
+        if (job.request.format === "mp3") {
+          args.push("-f", "bestaudio/best");
+        } else {
+          const selector = progressiveFallback
+            ? "best"
+            : videoFormatSelector(isMp4Quality(job.request.quality) ? job.request.quality : "720p");
+          args.push("-f", selector, "--merge-output-format", "mp4");
+        }
+        if (client) args.push("--extractor-args", `youtube:player_client=${client}`);
+        args.push(entry.url);
+
+        const tail: string[] = [];
+        let lastPercent = -1;
+        const result = await ctx.executor(ctx.ytdlpBin, args, (line: string) => {
+          tail.push(line);
+          if (tail.length > 40) tail.shift();
+
+          if (job.request.format === "mp4" && (line.startsWith("[Merger]") || line.startsWith("[ffmpeg]"))) {
+            if (!convertStarted) {
+              convertStarted = true;
+              emit("convert.start", "info", "Muxing video and audio into MP4…", { index: position });
+            }
+          }
+
+          const progress = parseProgress(line);
+          if (progress && progress.total > 0) {
+            const percent = Math.floor(clampPercent((progress.downloaded / progress.total) * 100));
+            if (percent > lastPercent && percent % 5 === 0) {
+              lastPercent = percent;
+              progressByEntry.set(entry.id, percent);
+              const overall = overallDownload();
+              ctx.setProgress(overall);
+              emit(
+                "download.progress",
+                "dim",
+                `  ${String(percent).padStart(3)}% · ${formatBytes(progress.downloaded)} / ${formatBytes(progress.total)}${progress.speed ? ` · ${progress.speed}` : ""} · ${entry.id}`,
+                { index: position, percent, overall },
+              );
+            }
+          }
+        });
+        return { result, tail };
+      };
+
+      let attempt = await runAttempt(ctx.playerClient, false);
+      if (isForbidden(attempt.result, attempt.tail) && ctx.fallbackClient) {
         emit(
           "worker.note",
           "warn",
-          job.request.format === "mp4"
-            ? "Compatible stream used · MP4 may be capped at 360p. Add a cookies file for higher resolutions."
-            : "Compatible stream used · audio extracted successfully.",
+          `HTTP 403 from the preferred stream · retrying ${entry.id} with a compatible client`,
           { index: position },
         );
-        retriedOnce = true;
+        await removePartialFiles(ctx.workDir, entry.id);
+        attempt = await runAttempt(ctx.fallbackClient, true);
+        if (attempt.result.code === 0) {
+          emit(
+            "worker.note",
+            "warn",
+            job.request.format === "mp4"
+              ? `Compatible stream used for ${entry.id} · MP4 may be capped at 360p. Add a cookies file for higher resolutions.`
+              : `Compatible stream used for ${entry.id} · audio downloaded.`,
+            { index: position },
+          );
+          retriedOnce = true;
+        }
       }
-    }
 
-    if (attempt.result.code !== 0) {
-      const errorLine = attempt.tail.filter((line) => /ERROR|error/i.test(line)).slice(-1)[0];
-      throw new Error(errorLine?.slice(0, 300) ?? `Download failed for ${entry.title}.`);
-    }
+      if (attempt.result.code !== 0) {
+        const errorLine = attempt.tail.filter((line) => /ERROR|error/i.test(line)).slice(-1)[0];
+        throw new Error(errorLine?.slice(0, 300) ?? `Download failed for ${entry.title}.`);
+      }
 
-    const created = (await readdir(ctx.workDir)).find((name) =>
-      new RegExp(`^${escapeRegExp(entry.id)}\\.${job.request.format}$`, "i").test(name),
-    );
-    if (!created) throw new Error(`No ${job.request.format.toUpperCase()} file was produced for ${entry.title}.`);
+      const rawName = (await readdir(ctx.workDir)).find((name) =>
+        new RegExp(`^${escapeRegExp(entry.id)}\\.[A-Za-z0-9]+$`, "i").test(name),
+      );
+      if (!rawName) throw new Error(`No source file was downloaded for ${entry.title}.`);
 
-    const filePath = path.join(ctx.workDir, created);
-    const info = await stat(filePath);
-    emit(
-      "download.done",
-      "success",
-      `  saved ${created} · ${formatBytes(info.size)}`,
-      { index: position, bytes: info.size },
-    );
-    emit(
-      "convert.done",
-      "success",
-      job.request.format === "mp3" ? "  MP3 ready" : "  MP4 muxed and ready",
-      { index: position },
-    );
-    files.push({ path: filePath, name: safeName(entry.title, entry.index, job.request.format) });
-    ctx.setProgress(clampPercent(((offset + 1) / selected.length) * 100));
+      progressByEntry.set(entry.id, 100);
+      const rawPath = path.join(ctx.workDir, rawName);
+      const info = await stat(rawPath);
+      const overall = overallDownload();
+      ctx.setProgress(overall);
+      emit(
+        "download.done",
+        "success",
+        `  downloaded ${rawName} · ${formatBytes(info.size)}`,
+        { index: position, bytes: info.size, overall },
+      );
+      return { entry, rawPath };
+    },
+  );
+
+  ctx.setProgress(70);
+
+  // ---- Phase 2: convert everything after all downloads finish -------------------
+  let files: ArchiveFile[];
+  if (job.request.format === "mp3") {
+    const bitrate = audioQualityFlag(isMp3Quality(job.request.quality) ? job.request.quality : "192k");
+    emit("worker.note", "info", `Convert phase · up to ${ctx.convertConcurrency} ffmpeg workers in parallel`);
+    let converted = 0;
+    files = await mapWithConcurrency(downloaded, ctx.convertConcurrency, async ({ entry, rawPath }, index) => {
+      const position = index + 1;
+      emit("convert.start", "info", `[${position}/${downloaded.length}] ${entry.title}`, { index: position });
+      const mp3Path = path.join(ctx.workDir, `${entry.id}.mp3`);
+      const result = await ctx.executor(
+        ctx.ffmpegBin,
+        ["-y", "-hide_banner", "-loglevel", "error", "-i", rawPath, "-vn", "-c:a", "libmp3lame", "-b:a", bitrate, mp3Path],
+        () => {},
+      );
+      if (result.code !== 0) throw new Error(`Could not convert ${entry.title} to MP3.`);
+      await unlink(rawPath).catch(() => undefined);
+      converted += 1;
+      const overall = clampPercent(70 + (25 * converted) / downloaded.length);
+      ctx.setProgress(overall);
+      emit("convert.done", "success", `  MP3 ready · ${entry.title}`, { index: position, overall });
+      return { path: mp3Path, name: safeName(entry.title, entry.index, "mp3") };
+    });
+  } else {
+    emit("worker.note", "info", "MP4 files were muxed during download · no second conversion pass needed");
+    files = downloaded.map(({ entry, rawPath }) => ({
+      path: rawPath,
+      name: safeName(entry.title, entry.index, "mp4"),
+    }));
+    downloaded.forEach(({ entry }, index) => {
+      emit("convert.done", "success", `  MP4 ready · ${entry.title}`, { index: index + 1, overall: 95 });
+    });
+    ctx.setProgress(95);
   }
 
   if (retriedOnce) {
     emit("worker.note", "warn", "Some tracks used a compatible stream because the preferred one was blocked.");
   }
 
+  // ---- Phase 3: archive ---------------------------------------------------------
   let outputPath: string;
   let outputName: string;
   if (files.length === 1) {
@@ -274,12 +347,13 @@ export async function executeJob(job: Job, ctx: JobContext): Promise<JobResult> 
     outputName = `tuneporter-${job.request.format}-${selected.length}-tracks.zip`;
     outputPath = path.join(ctx.workDir, outputName);
     emit("worker.note", "info", `Preparing ZIP with ${files.length} ${job.request.format.toUpperCase()} files…`);
-    for (const file of files) {
-      emit("archive.add", "dim", `  + ${file.name}`);
-    }
+    ctx.setProgress(96);
+    for (const file of files) emit("archive.add", "dim", `  + ${file.name}`);
     await createZip(files, outputPath);
-    emit("archive.done", "success", "  ZIP ready");
+    ctx.setProgress(99);
+    emit("archive.done", "success", "  ZIP ready", { overall: 99 });
   }
 
+  ctx.setProgress(100);
   return ctx.publishFile(outputPath, outputName, job.request.format, files.length);
 }

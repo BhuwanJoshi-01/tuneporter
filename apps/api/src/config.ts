@@ -23,8 +23,14 @@ export const config = {
   dataDir: path.resolve(process.env.DATA_DIR ?? path.join(process.cwd(), "data")),
   /** How long a finished file stays downloadable. */
   fileTtlMs: number("FILE_TTL_MS", 60 * 60 * 1000),
-  maxPlaylistSize: number("MAX_PLAYLIST_SIZE", 200),
+  maxPlaylistSize: number("MAX_PLAYLIST_SIZE", 1000),
+  /** Metadata entries requested from YouTube; deliberately larger than the job cap. */
+  probeMaxEntries: number("PROBE_MAX_ENTRIES", 5000),
   maxConcurrentJobs: number("MAX_CONCURRENT_JOBS", 2),
+  /** Parallel downloads inside one job. */
+  trackConcurrency: number("TRACK_CONCURRENCY", 2),
+  /** Parallel ffmpeg conversions after all downloads finish. */
+  convertConcurrency: number("CONVERT_CONCURRENCY", 2),
   rateLimitPerMinute: number("RATE_LIMIT_PER_MINUTE", 30),
   ytdlpBin: process.env.YTDLP_BIN ?? "yt-dlp",
   ffmpegBin: process.env.FFMPEG_BIN ?? "ffmpeg",

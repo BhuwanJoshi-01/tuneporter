@@ -11,8 +11,11 @@ Every setting is an environment variable. Copy `.env.example` to `.env` at the r
 | `CORS_ORIGIN` | `http://localhost:5173,http://localhost:4173,https://bhuwanjoshi-01.github.io` | Comma-separated browser origins allowed to call the API |
 | `DATA_DIR` | `./data` | Root for `jobs/<id>/` work directories |
 | `FILE_TTL_MS` | `3600000` | Milliseconds a finished file stays downloadable |
-| `MAX_PLAYLIST_SIZE` | `200` | Maximum entries accepted per job |
+| `MAX_PLAYLIST_SIZE` | `1000` | Maximum entries accepted per job |
+| `PROBE_MAX_ENTRIES` | `5000` | Maximum entries requested from YouTube when listing a playlist |
 | `MAX_CONCURRENT_JOBS` | `2` | Parallel jobs |
+| `TRACK_CONCURRENCY` | `2` | Parallel downloads inside one job |
+| `CONVERT_CONCURRENCY` | `2` | Parallel ffmpeg conversions after all downloads finish |
 | `RATE_LIMIT_PER_MINUTE` | `30` | Probe and job-start requests per IP per minute |
 | `YTDLP_BIN` | `yt-dlp` | Downloader executable (name on `PATH` or absolute path) |
 | `FFMPEG_BIN` | `ffmpeg` | Encoder executable; absolute paths are passed as `--ffmpeg-location` |
@@ -54,7 +57,9 @@ RATE_LIMIT_PER_MINUTE=30
 
 ## Tuning notes
 
-- Raise `MAX_CONCURRENT_JOBS` only if the host has disk I/O and bandwidth to spare. Each job runs its own yt-dlp and ffmpeg processes.
+- A job runs in two phases: all downloads in parallel (`TRACK_CONCURRENCY`), then all MP3 conversions in parallel (`CONVERT_CONCURRENCY`). MP4 has no second conversion pass. The pool is bounded, so a 1000-track playlist uses the same number of processes as a 5-track one.
+- Raise `MAX_CONCURRENT_JOBS` only if the host has disk I/O and bandwidth to spare. On a machine with little free RAM, keep it at `1` and keep both track/convert concurrency at `1` or `2`.
+- `PROBE_MAX_ENTRIES` only controls metadata listing. The job cap is `MAX_PLAYLIST_SIZE`; a selection above it is rejected with a clear message instead of being silently cut off.
 - Lower `FILE_TTL_MS` on a small disk. Finished files stay in `DATA_DIR/jobs/<id>/` until the sweeper removes them.
 - If the API is behind a reverse proxy, make sure it forwards the client IP so `RATE_LIMIT_PER_MINUTE` is per visitor, not per proxy.
 - `YTDLP_COOKIES_FILE` is opt-in. Treat the file as a credential: mount it read-only and never commit it.

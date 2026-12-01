@@ -60,6 +60,8 @@ export async function createApp(): Promise<FastifyInstance> {
         ffmpegBin: config.ffmpegBin,
         playerClient: config.playerClient,
         fallbackClient: config.fallbackClient,
+        downloadConcurrency: config.trackConcurrency,
+        convertConcurrency: config.convertConcurrency,
         setProgress: (progress) => {
           store.update(job.id, { progress });
         },
@@ -103,7 +105,7 @@ export async function createApp(): Promise<FastifyInstance> {
       url,
       parsed.canonical,
       realExecutor,
-      config.maxPlaylistSize,
+      config.probeMaxEntries,
       config.cookiesFile,
       config.ytdlpBin,
       config.playerClient,
