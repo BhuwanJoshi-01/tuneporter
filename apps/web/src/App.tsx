@@ -36,16 +36,25 @@ export default function App() {
   const [demo, setDemo] = useState(false);
   const demoAbort = useRef<AbortController | null>(null);
 
+  const applyProgress = (event: JobEvent, count: number): void => {
+    const overall = event.data?.overall;
+    if (typeof overall === "number") {
+      setProgress(Math.min(100, Math.max(0, overall)));
+      return;
+    }
+    const total = Math.max(1, count);
+    if (event.type === "download.progress" && typeof event.data?.percent === "number") {
+      const index = typeof event.data.index === "number" ? event.data.index : 1;
+      setProgress(((index - 1 + event.data.percent / 100) / total) * 100);
+    } else if (event.type === "download.done" && typeof event.data?.index === "number") {
+      setProgress((event.data.index / total) * 100);
+    }
+  };
+
   const connected = useJobStream(jobId, {
     onEvent: (event) => {
       setEvents((previous) => [...previous, event]);
-      const total = selected.length || 1;
-      if (event.type === "download.progress" && typeof event.data?.percent === "number") {
-        const index = typeof event.data.index === "number" ? event.data.index : 1;
-        setProgress(((index - 1 + event.data.percent / 100) / total) * 100);
-      } else if (event.type === "download.done" && typeof event.data?.index === "number") {
-        setProgress((event.data.index / total) * 100);
-      }
+      applyProgress(event, selected.length);
     },
     onReady: (value) => {
       setResult(value);
@@ -126,12 +135,7 @@ export default function App() {
           selected.length,
           (event) => {
             setEvents((previous) => [...previous, event]);
-            if (event.type === "download.progress" && typeof event.data?.percent === "number") {
-              const index = typeof event.data.index === "number" ? event.data.index : 1;
-              setProgress(((index - 1 + event.data.percent / 100) / selected.length) * 100);
-            } else if (event.type === "download.done" && typeof event.data?.index === "number") {
-              setProgress((event.data.index / selected.length) * 100);
-            }
+            applyProgress(event, selected.length);
           },
           (value) => {
             setResult(value);

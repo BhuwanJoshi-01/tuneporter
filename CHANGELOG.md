@@ -13,6 +13,12 @@ All notable changes to this project are documented here. The format follows [Kee
 
 - `YTDLP_PLAYER_CLIENT` and `YTDLP_FALLBACK_CLIENT` settings, with troubleshooting guidance.
 
+### Changed
+
+- Downloads now run in a bounded parallel pool (`TRACK_CONCURRENCY`, default 2), followed by a separate bounded MP3 conversion phase (`CONVERT_CONCURRENCY`, default 2) after every download finishes. Previously tracks were processed one at a time, download-then-convert.
+- `MAX_PLAYLIST_SIZE` default raised from 200 to 1000; playlist metadata now requests up to `PROBE_MAX_ENTRIES` (5000) so selections are not silently truncated.
+- Progress events carry an `overall` percentage so the UI stays correct when tracks finish out of order.
+
 ## [0.1.0] — 2026-11-30
 
 ### Added

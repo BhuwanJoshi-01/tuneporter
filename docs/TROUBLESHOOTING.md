@@ -50,6 +50,21 @@ If you need the original resolution, do one of these:
 
 If both attempts fail with 403, the IP is likely being rate limited. Wait a while, reduce `MAX_CONCURRENT_JOBS`, or run the API from a different network. Tuneporter does not bypass paywalls, age gates or access controls.
 
+## The playlist shows fewer tracks than expected
+
+The probe asks YouTube for up to `PROBE_MAX_ENTRIES` (5000 by default) and the job cap is `MAX_PLAYLIST_SIZE` (1000 by default). Neither is 100, so if you see exactly 100 entries the source itself is limiting the listing. Common causes:
+
+- **Private, deleted or members-only entries** are skipped in flat playlist metadata.
+- **A "mix", recommendation or channel-upload list** rather than a saved playlist. Tuneporter rejects auto-generated `RD`/`UU`/`OLAK` lists; paste the URL of the actual saved playlist.
+- **A playlist page that needs authentication.** Add `YTDLP_COOKIES_FILE` and probe again.
+- **YouTube itself returning a partial first page** from the network you are on. Check directly:
+
+  ```bash
+  yt-dlp --flat-playlist --dump-json '<playlist-url>' | wc -l
+  ```
+
+Compare that number with the UI. If yt-dlp also reports 100, the limit is on YouTube's side, not Tuneporter's. If you need the rest, split the playlist or provide cookies. A selection above `MAX_PLAYLIST_SIZE` is now rejected with an explicit message instead of being silently cut off.
+
 ## "Video unavailable" or sign-in errors
 
 Tuneporter does not bypass age gates, member-only content, paywalls or DRM. If you have legitimate access, you can supply your own cookies:

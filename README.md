@@ -26,6 +26,7 @@ pnpm install && pnpm dev
 - **Select what matters.** Download every track or tick only the ones you want. Selection is by video id, so duplicates in a playlist are handled correctly.
 - **MP3 or MP4, both ways.** MP3 at 128/192/320 kbps, MP4 at 360p/720p/1080p. Both formats work for single videos and for playlists.
 - **ZIP for playlists.** More than one track is packed into a streaming ZIP archive with numbered, filesystem-safe names. A single track downloads as one file.
+- **Two-phase parallel pipeline.** All tracks download first in a bounded pool, then MP3 conversion runs in a second bounded pool. Long playlists are fast without spawning hundreds of processes.
 - **A real terminal, not a fake animation.** Every line comes from the worker over Server-Sent Events: resolving, fetching, progress, codec, ZIP, ready. Reconnecting replays the log.
 - **Beautiful loading states.** Skeleton track lists while probing, a live progress bar, and a terminal with timestamps, level colours and a copy-log button.
 - **No ads, no tracking.** No external fonts, no thumbnails from third parties, no cookies, no analytics, no accounts. The only network call is to your own API.
@@ -131,8 +132,11 @@ All settings are environment variables. Defaults are safe for local use.
 | `CORS_ORIGIN` | localhost + Pages | Comma-separated allowed browser origins |
 | `DATA_DIR` | `./data` | Where jobs and finished files live |
 | `FILE_TTL_MS` | `3600000` | How long a finished file stays downloadable |
-| `MAX_PLAYLIST_SIZE` | `200` | Track cap per job |
-| `MAX_CONCURRENT_JOBS` | `2` | Parallel workers |
+| `MAX_PLAYLIST_SIZE` | `1000` | Track cap per job |
+| `PROBE_MAX_ENTRIES` | `5000` | Metadata entries requested from YouTube |
+| `MAX_CONCURRENT_JOBS` | `2` | Parallel jobs |
+| `TRACK_CONCURRENCY` | `2` | Parallel downloads inside a job |
+| `CONVERT_CONCURRENCY` | `2` | Parallel MP3 conversions after downloads |
 | `RATE_LIMIT_PER_MINUTE` | `30` | Probes and job starts per IP per minute |
 | `YTDLP_BIN` / `FFMPEG_BIN` | from `PATH` | Executable locations |
 | `YTDLP_COOKIES_FILE` | unset | Optional Netscape cookies file for restricted sessions |
