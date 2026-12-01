@@ -38,6 +38,12 @@ export interface JobRequest {
 
 export type JobState = "queued" | "running" | "ready" | "error";
 
+export interface SkippedTrack {
+  id: string;
+  title: string;
+  reason: string;
+}
+
 export interface JobResult {
   /** Name of the file the browser downloads. */
   fileName: string;
@@ -49,6 +55,8 @@ export interface JobResult {
   token: string;
   /** ISO timestamp after which the token and file are removed. */
   expiresAt: string;
+  /** Tracks that could not be downloaded; safe to retry on a later resume. */
+  skipped?: SkippedTrack[];
 }
 
 export interface Job {

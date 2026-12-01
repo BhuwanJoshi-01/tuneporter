@@ -13,6 +13,7 @@ import {
   type JobEventType,
   type JobResult,
   type LogLevel,
+  type SkippedTrack,
   type VideoEntry,
 } from "@tuneporter/shared";
 import { TrackCache } from "../cache.js";
@@ -41,7 +42,13 @@ export interface JobContext {
   /** Reuses previously downloaded tracks across jobs and restarts. */
   cache: TrackCache;
   setProgress: (percent: number) => void;
-  publishFile: (filePath: string, fileName: string, format: Format, count: number) => JobResult;
+  publishFile: (
+    filePath: string,
+    fileName: string,
+    format: Format,
+    count: number,
+    skipped: SkippedTrack[],
+  ) => JobResult;
 }
 
 const PROGRESS_PREFIX = "TP|";
@@ -118,6 +125,16 @@ interface Downloaded {
   rawPath: string;
 }
 
+interface Skipped {
+  skipped: true;
+  entry: VideoEntry;
+  reason: string;
+}
+
+type DownloadOutcome = Downloaded | Skipped;
+
+const isSkipped = (outcome: DownloadOutcome): outcome is Skipped => "skipped" in outcome;
+
 /** One job: resolve → parallel downloads → parallel converts → archive → publish. */
 export async function executeJob(job: Job, ctx: JobContext): Promise<JobResult> {
   const emit = (
@@ -178,10 +195,7 @@ export async function executeJob(job: Job, ctx: JobContext): Promise<JobResult> 
   );
 
   // ---- Phase 1: download every selected stream ---------------------------------
-  const downloaded = await mapWithConcurrency(
-    selected,
-    ctx.downloadConcurrency,
-    async (entry, index): Promise<Downloaded> => {
+  const downloadEntry = async (entry: VideoEntry, index: number): Promise<Downloaded> => {
       const position = index + 1;
       emit(
         "download.start",
@@ -334,8 +348,43 @@ export async function executeJob(job: Job, ctx: JobContext): Promise<JobResult> 
         { index: position, bytes: info.size, overall },
       );
       return { entry, rawPath };
+  };
+
+  // One unavailable track must not destroy a 475-track job. Skip it, report it,
+  // and keep going; a later resume can retry only the skipped tracks.
+  const outcomes = await mapWithConcurrency(
+    selected,
+    ctx.downloadConcurrency,
+    async (entry, index): Promise<DownloadOutcome> => {
+      try {
+        return await downloadEntry(entry, index);
+      } catch (error) {
+        const reason = error instanceof Error ? error.message : String(error);
+        emit(
+          "worker.note",
+          "warn",
+          `Skipping ${entry.id} · ${reason.slice(0, 160)}`,
+          { index: index + 1 },
+        );
+        progressByEntry.set(entry.id, 100);
+        const overall = overallDownload();
+        ctx.setProgress(overall);
+        return { skipped: true, entry, reason: reason.slice(0, 300) };
+      }
     },
   );
+  const skipped = outcomes.filter(isSkipped);
+  const downloaded = outcomes.filter((outcome): outcome is Downloaded => !isSkipped(outcome));
+  if (skipped.length > 0) {
+    emit(
+      "worker.note",
+      "warn",
+      `${skipped.length} ${skipped.length === 1 ? "track" : "tracks"} skipped · resume later to retry them`,
+    );
+  }
+  if (downloaded.length === 0) {
+    throw new Error("No tracks in this selection could be downloaded.");
+  }
 
   ctx.setProgress(70);
 
@@ -410,5 +459,11 @@ export async function executeJob(job: Job, ctx: JobContext): Promise<JobResult> 
   }
 
   ctx.setProgress(100);
-  return ctx.publishFile(outputPath, outputName, job.request.format, files.length);
+  return ctx.publishFile(
+    outputPath,
+    outputName,
+    job.request.format,
+    files.length,
+    skipped.map(({ entry, reason }): SkippedTrack => ({ id: entry.id, title: entry.title, reason })),
+  );
 }

@@ -18,6 +18,10 @@ All notable changes to this project are documented here. The format follows [Kee
 - Session persistence: the browser restores an active job after refresh, and the API snapshots jobs, event history and file tokens to `DATA_DIR/state.json`. Interrupted jobs are re-queued on startup with a visible resume note. A worker-status pill polls `/api/health`.
 - Idempotent downloads: a filesystem cache under `DATA_DIR/cache` skips tracks already downloaded or converted, and `POST /api/jobs/:id/resume` recovers files from a failed job's work directory. The UI offers a Resume button on failure.
 
+### Fixed
+
+- A single unavailable or private video no longer aborts the whole playlist. Such tracks are skipped with a terminal warning, listed in the result, and can be retried by resuming later.
+
 ### Changed
 
 - Downloads now run in a bounded parallel pool (`TRACK_CONCURRENCY`, default 2), followed by a separate bounded MP3 conversion phase (`CONVERT_CONCURRENCY`, default 2) after every download finishes. Previously tracks were processed one at a time, download-then-convert.

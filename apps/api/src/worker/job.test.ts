@@ -92,13 +92,14 @@ function makeCtx(overrides: Partial<JobContext> = {}): {
     convertConcurrency: 2,
     cache: new TrackCache(path.join(dir, "cache")),
     setProgress: (value) => progress.push(value),
-    publishFile: (filePath, fileName, format, count): JobResult => ({
+    publishFile: (filePath, fileName, format, count, skipped): JobResult => ({
       token: "token",
       fileName,
       fileSize: stat(filePath).size,
       format,
       count,
       expiresAt: "2026-01-01T01:00:00.000Z",
+      skipped,
     }),
     ...overrides,
   };
@@ -229,6 +230,44 @@ describe("executeJob", () => {
     expect(result.count).toBe(1);
     expect(calls).toBe(2);
     expect(events.some((event) => /tv_embedded/.test(event.message))).toBe(true);
+  });
+
+  it("skips an unavailable track and still finishes the rest", async () => {
+    const stub: Executor = async (command, args, onLine) => {
+      if (args.includes("--dump-single-json")) {
+        return {
+          code: 0,
+          stdout: JSON.stringify({
+            id: "PL1234567890",
+            title: "Test playlist",
+            entries: [
+              { id: "abcdefghijk", title: "Good track", duration: 10 },
+              { id: "klmnopqrstu", title: "Unavailable", duration: 10 },
+            ],
+          }),
+          stderr: "",
+        };
+      }
+      if (command === "ffmpeg") {
+        await writeFile(String(args.at(-1) ?? "out.mp3"), "audio");
+        return { code: 0, stdout: "", stderr: "" };
+      }
+      const url = String(args.at(-1) ?? "");
+      if (url.includes("klmnopqrstu")) {
+        onLine("ERROR: [youtube] klmnopqrstu: This video is not available");
+        return { code: 1, stdout: "", stderr: "This video is not available" };
+      }
+      const template = String(args[args.indexOf("-o") + 1] ?? "out.%(ext)s");
+      await writeFile(template.replace("%(id)s", "abcdefghijk").replace("%(ext)s", "webm"), "audio");
+      return { code: 0, stdout: "", stderr: "" };
+    };
+
+    const { ctx, events } = makeCtx({ executor: stub });
+    const result = await executeJob(makeJob({ entryIds: ["abcdefghijk", "klmnopqrstu"] }), ctx);
+    expect(result.count).toBe(1);
+    expect(result.skipped).toHaveLength(1);
+    expect(result.skipped?.[0]?.id).toBe("klmnopqrstu");
+    expect(events.some((event) => /Skipping klmnopqrstu/.test(event.message))).toBe(true);
   });
 
   it("skips tracks that are already in the download cache", async () => {

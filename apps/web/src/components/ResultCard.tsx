@@ -32,6 +32,20 @@ export function ResultCard({ result, demo, onReset }: Props) {
           <p className="mt-2 text-xs text-muted">
             {formatBytes(result.fileSize)} · {result.count} {result.count === 1 ? "file" : "files"} · {result.format.toUpperCase()}
           </p>
+          {result.skipped !== undefined && result.skipped.length > 0 && (
+            <details className="mt-3 rounded-lg border border-amber/25 bg-amber/5 px-3 py-2 text-xs text-amber">
+              <summary className="cursor-pointer">
+                {result.skipped.length} {result.skipped.length === 1 ? "track" : "tracks"} skipped — click for details
+              </summary>
+              <ul className="mono mt-2 max-h-32 space-y-1 overflow-y-auto text-[11px]">
+                {result.skipped.map((item) => (
+                  <li key={item.id} title={item.reason}>
+                    {item.id} · {item.title} — {item.reason.slice(0, 90)}
+                  </li>
+                ))}
+              </ul>
+            </details>
+          )}
           {demo ? (
             <p className="mt-4 rounded-lg border border-amber/30 bg-amber/5 px-3 py-2 text-xs text-amber">
               Demo mode: this is a simulated result. No file was created and no download link is available.

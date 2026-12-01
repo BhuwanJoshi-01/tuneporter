@@ -16,9 +16,9 @@ A killed process cannot resume mid-file, so an interrupted job starts again from
 
 ## What if a track fails in the middle of a playlist?
 
-The job stops with an error and shows a **Resume · skip already downloaded tracks** button. Pressing it re-queues the same job; every track already on disk (including the 135 files left by an interrupted run) is imported into `DATA_DIR/cache`, so only the missing tracks are downloaded. Re-pasting the same playlist and pressing Start does the same thing.
+It depends on the failure. A genuinely unavailable, private or deleted video is now **skipped automatically**: the terminal prints `Skipping <id> · …`, the other tracks continue, and the result card lists the skipped tracks. You can resume later to retry them — everything already downloaded is cached, so only the skipped ones are attempted again.
 
-A 403 on one track is usually YouTube rate limiting. Resume after a short pause rather than restarting the whole playlist.
+A transient 403 is retried with a compatible client before the track is skipped. If most tracks fail, the job reports an error instead of producing an empty ZIP, and the **Resume · skip already downloaded tracks** button re-queues it. Re-pasting the same playlist and pressing Start does the same thing.
 
 ## Can I download a playlist as separate MP3 files?
 
