@@ -31,7 +31,7 @@ export function Header({ demo, onToggleDemo }: Props) {
       <nav className="flex items-center gap-2 sm:gap-4" aria-label="Main navigation">
         <a className="hidden text-xs text-muted transition hover:text-mint sm:block" href={`${REPO}#readme`}>Docs</a>
         <a className="hidden text-xs text-muted transition hover:text-mint sm:block" href={`${REPO}/blob/main/docs/CLI.md`}>CLI</a>
-        <a className="hidden text-xs text-muted transition hover:text-mint sm:block" href={REPO}>GitHub</a>
+        <a className="text-xs text-muted transition hover:text-mint" href={REPO}>GitHub</a>
         <button
           type="button"
           onClick={onToggleDemo}
