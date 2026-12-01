@@ -28,6 +28,7 @@ export function UrlForm({ url, onUrlChange, onSubmit, loading, error }: Props) {
           inputMode="url"
           autoComplete="off"
           spellCheck={false}
+          enterKeyHint="go"
           placeholder="https://www.youtube.com/playlist?list=..."
           value={url}
           onChange={(event) => onUrlChange(event.target.value)}

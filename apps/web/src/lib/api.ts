@@ -52,3 +52,20 @@ export function downloadUrl(token: string): string {
 export function eventUrl(id: string): string {
   return `${API_URL}/api/jobs/${encodeURIComponent(id)}/events`;
 }
+
+export interface Health {
+  ok: boolean;
+  ts: string;
+  queue: { pending: number; active: number };
+}
+
+export async function getHealth(): Promise<Health | null> {
+  try {
+    const response = await fetch(`${API_URL}/api/health`);
+    if (!response.ok) return null;
+    const body = await json<Health>(response);
+    return body.ok ? body : null;
+  } catch {
+    return null;
+  }
+}

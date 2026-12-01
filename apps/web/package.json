@@ -14,7 +14,7 @@
   },
   "dependencies": {
     "@tuneporter/shared": "workspace:*",
-    "framer-motion": "^12.23.0",
+    "framer-motion": "^14.14.0",
     "react": "^19.1.0",
     "react-dom": "^19.1.0"
   },
@@ -27,6 +27,6 @@
     "tailwindcss": "^4.1.0",
     "typescript": "^7.0.2",
     "vite": "^7.1.0",
-    "vitest": "^3.2.0"
+    "vitest": "^5.1.2"
   }
 }

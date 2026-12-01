@@ -53,7 +53,7 @@ export function Terminal({ events, connected, progress, demo }: Props) {
           <span className={connected || demo ? "live-dot" : "h-1.5 w-1.5 rounded-full bg-amber"} />
           <span className="mono text-muted">{demo ? "demo stream" : connected ? "live from server" : "connecting…"}</span>
         </div>
-        <button type="button" className="btn-ghost" onClick={() => void copy()}>
+        <button type="button" aria-label="Copy the full job log" className="btn-ghost" onClick={() => void copy()}>
           {copied ? "Copied" : "Copy log"}
         </button>
       </div>

@@ -47,9 +47,10 @@ async function probe(url: string): Promise<void> {
     url,
     parsed.canonical,
     realExecutor,
-    config.maxPlaylistSize,
+    config.probeMaxEntries,
     config.cookiesFile,
     config.ytdlpBin,
+    config.playerClient,
   );
   if (!outcome.ok) throw new Error(outcome.message);
   console.log(JSON.stringify(outcome.result, null, 2));
@@ -91,6 +92,10 @@ async function download(url: string): Promise<void> {
         cookiesFile: config.cookiesFile,
         ytdlpBin: config.ytdlpBin,
         ffmpegBin: config.ffmpegBin,
+        playerClient: config.playerClient,
+        fallbackClient: config.fallbackClient,
+        downloadConcurrency: config.trackConcurrency,
+        convertConcurrency: config.convertConcurrency,
         setProgress: () => {},
         publishFile: (filePath, fileName, fileFormat, count): JobResult => {
           publishedPath = filePath;

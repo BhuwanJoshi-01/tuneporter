@@ -4,12 +4,14 @@ Both formats are available for single videos and playlists. The difference is wh
 
 | Choice | What the worker does | Single video | Playlist |
 |---|---|---|---|
-| MP3 128 kbps | `bestaudio` → `ExtractAudio` → `libmp3lame` at 128k | one `.mp3` | ZIP of `.mp3` files |
+| MP3 128 kbps | `bestaudio` download, then `ffmpeg` → `libmp3lame` at 128k | one `.mp3` | ZIP of `.mp3` files |
 | MP3 192 kbps | same, at 192k (default) | one `.mp3` | ZIP of `.mp3` files |
 | MP3 320 kbps | same, at 320k | one `.mp3` | ZIP of `.mp3` files |
 | MP4 360p | `bestvideo[height<=360]+bestaudio` → merge | one `.mp4` | ZIP of `.mp4` files |
 | MP4 720p | same, at 720p (default) | one `.mp4` | ZIP of `.mp4` files |
 | MP4 1080p | same, at 1080p | one `.mp4` | ZIP of `.mp4` files |
+
+MP3 conversion happens in a separate phase *after all tracks have downloaded*, with up to `CONVERT_CONCURRENCY` ffmpeg processes at a time. MP4 files are muxed during the download phase and need no second pass.
 
 ## Quality guidance
 
