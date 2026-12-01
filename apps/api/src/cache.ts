@@ -4,6 +4,11 @@ import type { Format, Quality } from "@tuneporter/shared";
 
 export type CachePhase = "raw" | "final";
 
+const SAFE_ID = /^[A-Za-z0-9_-]{11}$/;
+const SAFE_FORMAT = /^(mp3|mp4)$/;
+const SAFE_QUALITY = /^(128k|192k|320k|360p|720p|1080p)$/;
+const SAFE_EXTENSION = /^[A-Za-z0-9]{1,5}$/;
+
 /**
  * Filesystem-backed download cache. The files are their own index, so the cache
  * needs no database and survives restarts. Keys include format and quality.
@@ -14,10 +19,19 @@ export class TrackCache {
   }
 
   private prefix(id: string, format: Format, quality: Quality, phase: CachePhase): string {
+    if (
+      !SAFE_ID.test(id) ||
+      !SAFE_FORMAT.test(format) ||
+      !SAFE_QUALITY.test(quality) ||
+      (phase !== "raw" && phase !== "final")
+    ) {
+      throw new Error("Invalid cache key.");
+    }
     return `${id}-${phase}-${quality}`;
   }
 
   get(id: string, format: Format, quality: Quality, phase: CachePhase): string | null {
+    if (!SAFE_ID.test(id) || !SAFE_FORMAT.test(format) || !SAFE_QUALITY.test(quality)) return null;
     const prefix = `${this.prefix(id, format, quality, phase)}.`;
     const name = readdirSync(this.root).find((entry) => entry.startsWith(prefix));
     if (!name) return null;
@@ -33,6 +47,7 @@ export class TrackCache {
     sourcePath: string,
     extension: string,
   ): string {
+    if (!SAFE_EXTENSION.test(extension)) throw new Error("Invalid cache file extension.");
     const target = path.join(this.root, `${this.prefix(id, format, quality, phase)}.${extension}`);
     if (!existsSync(target)) copyFileSync(sourcePath, target);
     return target;

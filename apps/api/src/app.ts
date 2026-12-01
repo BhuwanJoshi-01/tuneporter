@@ -30,6 +30,8 @@ const asRecord = (value: unknown): Record<string, unknown> | null =>
     ? (value as Record<string, unknown>)
     : null;
 
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 function safeFileName(name: string): string {
   return name.replace(/[\\/:*?"<>|\r\n]/g, "_").slice(0, 180);
 }
@@ -192,6 +194,14 @@ export async function createApp(): Promise<FastifyInstance> {
 
   app.post("/api/jobs/:id/resume", async (request, reply) => {
     const { id } = request.params as { id: string };
+    if (!UUID_PATTERN.test(id)) {
+      return reply.code(400).send({ ok: false, reason: "bad-id", message: "Invalid job id." });
+    }
+    const limited = limiter.check(`resume:${request.ip}`);
+    if (!limited.ok) {
+      reply.header("Retry-After", String(limited.retryAfterSeconds));
+      return reply.code(429).send({ ok: false, reason: "rate-limited", message: "Too many requests." });
+    }
     const job = store.get(id);
     if (!job) return reply.code(404).send({ ok: false, reason: "not-found", message: "Unknown job." });
     if (job.state === "queued" || job.state === "running") {
