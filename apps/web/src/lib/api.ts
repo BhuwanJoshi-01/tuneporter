@@ -38,6 +38,15 @@ export async function createJob(request: JobRequest): Promise<string> {
   return body.id;
 }
 
+export async function resumeJob(id: string): Promise<number> {
+  const response = await fetch(`${API_URL}/api/jobs/${encodeURIComponent(id)}/resume`, {
+    method: "POST",
+  });
+  const body = await json<{ ok: boolean; recovered?: number; message?: string }>(response);
+  if (!body.ok) throw new Error(body.message ?? "Could not resume the job.");
+  return body.recovered ?? 0;
+}
+
 export async function getJob(id: string): Promise<Job | null> {
   const response = await fetch(`${API_URL}/api/jobs/${encodeURIComponent(id)}`);
   if (!response.ok) return null;

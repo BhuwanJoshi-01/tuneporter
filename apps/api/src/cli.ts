@@ -13,6 +13,7 @@ import {
   type JobResult,
   type Quality,
 } from "@tuneporter/shared";
+import { TrackCache } from "./cache.js";
 import { config } from "./config.js";
 import { executeJob } from "./worker/job.js";
 import { probeSource } from "./worker/probe.js";
@@ -96,6 +97,7 @@ async function download(url: string): Promise<void> {
         fallbackClient: config.fallbackClient,
         downloadConcurrency: config.trackConcurrency,
         convertConcurrency: config.convertConcurrency,
+        cache: new TrackCache(path.join(config.dataDir, "cache")),
         setProgress: () => {},
         publishFile: (filePath, fileName, fileFormat, count): JobResult => {
           publishedPath = filePath;

@@ -1,4 +1,4 @@
-import { createReadStream } from "node:fs";
+import { createReadStream, existsSync } from "node:fs";
 import { mkdir, rm, stat } from "node:fs/promises";
 import path from "node:path";
 import cors from "@fastify/cors";
@@ -13,6 +13,7 @@ import {
   type JobEvent,
   type JobRequest,
 } from "@tuneporter/shared";
+import { TrackCache } from "./cache.js";
 import { config } from "./config.js";
 import { EventBus, makeEvent } from "./events.js";
 import { FileRegistry } from "./files.js";
@@ -43,6 +44,7 @@ export async function createApp(): Promise<FastifyInstance> {
   const limiter = new RateLimiter(config.rateLimitPerMinute);
   const workRoot = path.join(config.dataDir, "jobs");
   await mkdir(workRoot, { recursive: true });
+  const cache = new TrackCache(path.join(config.dataDir, "cache"));
 
   const persistence = new StatePersistence(path.join(config.dataDir, "state.json"), () => ({
     version: 1 as const,
@@ -80,6 +82,7 @@ export async function createApp(): Promise<FastifyInstance> {
         fallbackClient: config.fallbackClient,
         downloadConcurrency: config.trackConcurrency,
         convertConcurrency: config.convertConcurrency,
+        cache,
         setProgress: (progress) => {
           store.update(job.id, { progress });
         },
@@ -185,6 +188,31 @@ export async function createApp(): Promise<FastifyInstance> {
     const job = store.get(id);
     if (!job) return reply.code(404).send({ ok: false, reason: "not-found", message: "Unknown job." });
     return { ok: true, job };
+  });
+
+  app.post("/api/jobs/:id/resume", async (request, reply) => {
+    const { id } = request.params as { id: string };
+    const job = store.get(id);
+    if (!job) return reply.code(404).send({ ok: false, reason: "not-found", message: "Unknown job." });
+    if (job.state === "queued" || job.state === "running") {
+      return reply.code(409).send({ ok: false, reason: "already-running", message: "This job is already active." });
+    }
+    const workDir = path.join(workRoot, id);
+    const recovered = existsSync(workDir)
+      ? cache.importFrom(workDir, job.request.format, job.request.quality)
+      : 0;
+    const updated = store.update(id, { state: "queued", progress: 0, error: null });
+    if (!updated) return reply.code(404).send({ ok: false, reason: "not-found", message: "Unknown job." });
+    publish(
+      makeEvent(
+        "worker.note",
+        "info",
+        `Resuming job · ${recovered} files recovered from disk will be skipped`,
+        id,
+      ),
+    );
+    queue.push(updated);
+    return { ok: true, id, recovered };
   });
 
   app.get("/api/jobs/:id/events", async (request, reply) => {

@@ -10,7 +10,7 @@ import { Terminal } from "./components/Terminal.js";
 import { TrackList } from "./components/TrackList.js";
 import { UrlForm } from "./components/UrlForm.js";
 import { useJobStream } from "./hooks/useJobStream.js";
-import { createJob, getHealth, getJob, probe, type Health } from "./lib/api.js";
+import { createJob, getHealth, getJob, probe, resumeJob, type Health } from "./lib/api.js";
 import { demoProbe, runDemo } from "./lib/demo.js";
 import { clearSession, loadSession, saveSession } from "./lib/session.js";
 
@@ -201,6 +201,28 @@ export default function App() {
     }
   };
 
+  const resume = async (): Promise<void> => {
+    if (!jobId) return;
+    setError(null);
+    try {
+      const recovered = await resumeJob(jobId);
+      setEvents([]);
+      setProgress(0);
+      setStage("processing");
+      setEvents([
+        {
+          type: "worker.note",
+          level: "info",
+          message: `Resume requested · ${recovered} files recovered from disk will be skipped`,
+          ts: new Date().toISOString(),
+          jobId,
+        },
+      ]);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not resume.");
+    }
+  };
+
   const toggleEntry = (id: string): void => {
     setSelected((previous) =>
       previous.includes(id) ? previous.filter((value) => value !== id) : [...previous, id],
@@ -282,9 +304,14 @@ export default function App() {
           )}
 
           {error !== null && stage === "processing" && (
-            <p role="alert" className="mt-4 rounded-lg border border-rose/30 bg-rose/5 px-3 py-2 text-xs text-rose">
-              {error}
-            </p>
+            <div className="mt-4 rounded-lg border border-rose/30 bg-rose/5 px-3 py-2 text-xs text-rose">
+              <p role="alert">{error}</p>
+              {jobId !== null && !demo && (
+                <button type="button" className="btn-ghost mt-3" onClick={() => void resume()}>
+                  Resume · skip already downloaded tracks
+                </button>
+              )}
+            </div>
           )}
 
           {stage === "done" && result !== null && (
