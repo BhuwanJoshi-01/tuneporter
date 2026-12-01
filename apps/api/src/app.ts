@@ -229,10 +229,12 @@ export async function createApp(): Promise<FastifyInstance> {
     files.sweep();
     store.sweep((job) => new Date(job.result?.expiresAt ?? job.createdAt).getTime() <= Date.now());
     limiter.sweep();
+    persistence.schedule();
   }, 60_000);
   sweeper.unref();
   app.addHook("onClose", async () => {
     clearInterval(sweeper);
+    await persistence.save();
   });
 
   return app;

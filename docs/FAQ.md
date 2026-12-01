@@ -8,6 +8,12 @@ No. It is a self-hosted tool for your own use. You run the API on your own machi
 
 GitHub Actions runs short, ephemeral CI jobs. It has no persistent HTTP endpoint, cannot stream a long-lived job log to a browser, and is not meant to serve user traffic. Tuneporter uses Actions for exactly what it is good at: typechecking, tests, builds, releases and publishing the static frontend. The API runs in one Node process or Docker container.
 
+## What happens if I refresh the page or restart the API?
+
+The browser saves the active job id and the whole selection in `localStorage`. On refresh it re-fetches the job, restores the screen and reconnects the SSE stream, which replays the terminal history. The API snapshots jobs, event logs and file tokens to `DATA_DIR/state.json`; on restart it restores them and re-queues any job that was still running, with a `worker.note` line saying it is resuming. The job keeps the same id and the same download link.
+
+A killed process cannot resume mid-file, so an interrupted job starts again from track one. Everything else — parameters, history and the finished-file token — survives.
+
 ## Can I download a playlist as separate MP3 files?
 
 Yes. Choose MP3 and press start. Any selection with more than one track is packed into a ZIP with numbered files. A single track is delivered as one MP3.
