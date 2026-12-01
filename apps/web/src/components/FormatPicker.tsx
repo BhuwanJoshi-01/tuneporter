@@ -57,7 +57,7 @@ export function FormatPicker({ format, quality, onFormatChange, onQualityChange,
         })}
       </div>
 
-      <div className="mt-4 flex flex-wrap gap-2">
+      <div role="group" aria-label="Quality" className="mt-4 flex flex-wrap gap-2">
         {options.map((option) => {
           const active = quality === option.value;
           return (
