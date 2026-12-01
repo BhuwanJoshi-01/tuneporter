@@ -158,6 +158,12 @@ pnpm --filter @tuneporter/web e2e   # Playwright, demo flow against the built si
 
 No test contacts YouTube. The worker takes an injectable executor, so tests feed it fake lines and fake files instead of starting real processes. See [CONTRIBUTING.md](CONTRIBUTING.md).
 
+## Hosting and sharing
+
+**There is no official public instance.** The frontend is free on GitHub Pages, but the API needs a real process for yt-dlp and ffmpeg, so everyone runs their own. That keeps this project free for the maintainer and avoids one public downloader being abused.
+
+See [docs/SELF-HOSTING.md](docs/SELF-HOSTING.md) for local development, Docker, publishing your own static site, and wiring up CORS. If you choose to expose your own instance to other people, set `PUBLIC_DEMO=1` (see `.env.demo.example`): it clamps playlists to 20 tracks, rate limits to 10 req/min, uses one worker, and expires files in 15 minutes. Even then, personal use only — see [docs/LEGAL.md](docs/LEGAL.md).
+
 ## Documentation
 
 - [Architecture](docs/ARCHITECTURE.md) — components, event lifecycle, storage and limits
@@ -166,6 +172,7 @@ No test contacts YouTube. The worker takes an injectable executor, so tests feed
 - [FAQ](docs/FAQ.md) — answers about hosting, files, privacy and limits
 - [Formats](docs/FORMATS.md) — what MP3 and MP4 mean here, and how ZIPs are named
 - [Configuration](docs/CONFIGURATION.md) — every environment variable
+- [Self-hosting](docs/SELF-HOSTING.md) — run it yourself, publish your own frontend, keep it free
 - [Deployment](docs/DEPLOYMENT.md) — Docker, GitHub Pages, CORS and reverse proxy
 - [Troubleshooting](docs/TROUBLESHOOTING.md) — the failures people actually hit
 - [Intended use](docs/LEGAL.md) — what this is and is not for

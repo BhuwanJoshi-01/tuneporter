@@ -22,6 +22,11 @@ All notable changes to this project are documented here. The format follows [Kee
 
 - A single unavailable or private video no longer aborts the whole playlist. Such tracks are skipped with a terminal warning, listed in the result, and can be retried by resuming later.
 
+### Added for self-hosting
+
+- `PUBLIC_DEMO=1` profile that clamps playlists to 20 tracks, rate limits to 10/min, one worker and a 15-minute file TTL, with a startup log of the active caps.
+- Self-hosting guide, strict `.env.demo.example` and a `scripts/run-local.sh` one-command local start. No official public instance is run by the maintainer.
+
 ### Changed
 
 - Downloads now run in a bounded parallel pool (`TRACK_CONCURRENCY`, default 2), followed by a separate bounded MP3 conversion phase (`CONVERT_CONCURRENCY`, default 2) after every download finishes. Previously tracks were processed one at a time, download-then-convert.
