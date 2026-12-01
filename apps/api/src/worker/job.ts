@@ -162,6 +162,10 @@ export async function executeJob(job: Job, ctx: JobContext): Promise<JobResult> 
           Math.max(1, selected.length)),
     );
   let retriedOnce = false;
+  // MP3 only needs an audio stream, which the progressive "android" client always
+  // exposes. Starting with it avoids a guaranteed 403 from the DASH client.
+  const preferredClient =
+    job.request.format === "mp3" && ctx.playerClient === null ? ctx.fallbackClient : ctx.playerClient;
 
   emit(
     "worker.note",
@@ -246,7 +250,7 @@ export async function executeJob(job: Job, ctx: JobContext): Promise<JobResult> 
         return { result, tail };
       };
 
-      let attempt = await runAttempt(ctx.playerClient, false);
+      let attempt = await runAttempt(preferredClient, false);
       if (isForbidden(attempt.result, attempt.tail) && ctx.fallbackClient) {
         emit(
           "worker.note",
@@ -267,6 +271,26 @@ export async function executeJob(job: Job, ctx: JobContext): Promise<JobResult> 
           );
           retriedOnce = true;
         }
+      }
+
+      // YouTube occasionally returns an empty format list under load. Retry once
+      // more with a different client after a short pause before giving up.
+      const noFormats =
+        attempt.result.code !== 0 &&
+        /Requested format is not available|No formats found|no matching format/i.test(
+          `${attempt.tail.join(" ")} ${attempt.result.stderr}`,
+        );
+      if (noFormats && ctx.fallbackClient) {
+        emit(
+          "worker.note",
+          "warn",
+          `No usable format from the first client for ${entry.id} · retrying with tv_embedded`,
+          { index: position },
+        );
+        await removePartialFiles(ctx.workDir, entry.id);
+        await new Promise((resolve) => setTimeout(resolve, 800));
+        attempt = await runAttempt("tv_embedded", true);
+        if (attempt.result.code === 0) retriedOnce = true;
       }
 
       if (attempt.result.code !== 0) {
