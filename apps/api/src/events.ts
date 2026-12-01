@@ -36,6 +36,16 @@ export class EventBus {
     };
   }
 
+  hydrate(events: Readonly<Record<string, JobEvent[]>>): void {
+    for (const [jobId, list] of Object.entries(events)) {
+      if (Array.isArray(list)) this.history.set(jobId, list.slice(-HISTORY_LIMIT));
+    }
+  }
+
+  snapshot(): Record<string, JobEvent[]> {
+    return Object.fromEntries(this.history);
+  }
+
   getHistory(jobId: string): JobEvent[] {
     return [...(this.history.get(jobId) ?? [])];
   }
