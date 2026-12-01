@@ -28,6 +28,7 @@ pnpm install && pnpm dev
 - **ZIP for playlists.** More than one track is packed into a streaming ZIP archive with numbered, filesystem-safe names. A single track downloads as one file.
 - **Two-phase parallel pipeline.** All tracks download first in a bounded pool, then MP3 conversion runs in a second bounded pool. Long playlists are fast without spawning hundreds of processes.
 - **A real terminal, not a fake animation.** Every line comes from the worker over Server-Sent Events: resolving, fetching, progress, codec, ZIP, ready. Reconnecting replays the log.
+- **Refresh- and restart-safe.** The browser restores its session after a refresh, and the API persists jobs, logs and download tokens to `DATA_DIR/state.json`. A job interrupted by a restart is re-queued automatically and shown as resuming.
 - **Beautiful loading states.** Skeleton track lists while probing, a live progress bar, and a terminal with timestamps, level colours and a copy-log button.
 - **No ads, no tracking.** No external fonts, no thumbnails from third parties, no cookies, no analytics, no accounts. The only network call is to your own API.
 - **Demo mode.** The static site can show the whole flow without a backend. It is labelled as a simulation and produces no files.
@@ -171,7 +172,7 @@ No test contacts YouTube. The worker takes an injectable executor, so tests feed
 
 ## Limitations / out of scope
 
-- **One instance, in-memory state.** Jobs, events and tokens live in process memory. A restart loses in-flight jobs; Redis persistence is on the [roadmap](docs/ROADMAP.md).
+- **One instance, one API.** Jobs, events and tokens are snapshotted to `DATA_DIR/state.json` and restored on restart; an interrupted job is re-queued from the beginning. Multi-instance Redis persistence is on the [roadmap](docs/ROADMAP.md).
 - **No authentication or multi-user quotas.** There is a per-IP rate limit only. Put the API behind a reverse proxy if it is public.
 - **YouTube can change.** Login-required, age-restricted, member-only or region-blocked videos may need `YTDLP_COOKIES_FILE`; Tuneporter does not attempt to defeat those checks.
 - **No editing, metadata tagging or album art.** The output is the audio or video stream, numbered for playlist order.

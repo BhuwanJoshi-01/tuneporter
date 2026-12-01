@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Format, JobEvent, JobRequest, JobResult, ProbeResult, Quality } from "@tuneporter/shared";
 import { motion } from "framer-motion";
 import { Footer } from "./components/Footer.js";
@@ -10,8 +10,9 @@ import { Terminal } from "./components/Terminal.js";
 import { TrackList } from "./components/TrackList.js";
 import { UrlForm } from "./components/UrlForm.js";
 import { useJobStream } from "./hooks/useJobStream.js";
-import { createJob, probe } from "./lib/api.js";
+import { createJob, getHealth, getJob, probe, type Health } from "./lib/api.js";
 import { demoProbe, runDemo } from "./lib/demo.js";
+import { clearSession, loadSession, saveSession } from "./lib/session.js";
 
 type Stage = "idle" | "probing" | "configured" | "processing" | "done";
 
@@ -22,19 +23,55 @@ const STEPS = [
 ];
 
 export default function App() {
-  const [stage, setStage] = useState<Stage>("idle");
-  const [url, setUrl] = useState("");
-  const [probeResult, setProbeResult] = useState<ProbeResult | null>(null);
-  const [selected, setSelected] = useState<string[]>([]);
-  const [format, setFormat] = useState<Format>("mp3");
-  const [quality, setQuality] = useState<Quality>("192k");
-  const [jobId, setJobId] = useState<string | null>(null);
+  const [initial] = useState(loadSession);
+  const [stage, setStage] = useState<Stage>(initial?.jobId ? "processing" : "idle");
+  const [url, setUrl] = useState(initial?.url ?? "");
+  const [probeResult, setProbeResult] = useState<ProbeResult | null>(initial?.probe ?? null);
+  const [selected, setSelected] = useState<string[]>(initial?.selected ?? []);
+  const [format, setFormat] = useState<Format>(initial?.format ?? "mp3");
+  const [quality, setQuality] = useState<Quality>(initial?.quality ?? "192k");
+  const [jobId, setJobId] = useState<string | null>(initial?.jobId ?? null);
   const [events, setEvents] = useState<JobEvent[]>([]);
   const [progress, setProgress] = useState(0);
   const [result, setResult] = useState<JobResult | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [demo, setDemo] = useState(false);
+  const [health, setHealth] = useState<Health | null>(null);
   const demoAbort = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    const poll = (): void => {
+      void getHealth().then(setHealth);
+    };
+    poll();
+    const timer = window.setInterval(poll, 5000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  useEffect(() => {
+    const saved = initial;
+    if (!saved?.jobId) return;
+    void getJob(saved.jobId)
+      .then((job) => {
+        if (!job) {
+          clearSession();
+          setJobId(null);
+          setStage("idle");
+          return;
+        }
+        if (job.state === "ready" && job.result) {
+          setResult(job.result);
+          setProgress(100);
+          setStage("done");
+        } else if (job.state === "error") {
+          setError(job.error ?? "The job failed.");
+          setStage("processing");
+        } else {
+          setStage("processing");
+        }
+      })
+      .catch(() => undefined);
+  }, [initial]);
 
   const applyProgress = (event: JobEvent, count: number): void => {
     const overall = event.data?.overall;
@@ -67,6 +104,7 @@ export default function App() {
   });
 
   const reset = (): void => {
+    clearSession();
     demoAbort.current?.abort();
     demoAbort.current = null;
     setStage("idle");
@@ -103,9 +141,11 @@ export default function App() {
         }
         outcome = response.result;
       }
+      const allIds = outcome.entries.map((entry) => entry.id);
       setProbeResult(outcome);
-      setSelected(outcome.entries.map((entry) => entry.id));
+      setSelected(allIds);
       setStage("configured");
+      if (!demo) saveSession({ jobId: null, url, probe: outcome, selected: allIds, format, quality });
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Network error. Is the API running?");
       setStage("idle");
@@ -154,6 +194,7 @@ export default function App() {
     try {
       const id = await createJob(request);
       setJobId(id);
+      saveSession({ jobId: id, url, probe: probeResult, selected, format, quality });
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not start the job.");
       setStage("configured");
@@ -168,7 +209,7 @@ export default function App() {
 
   return (
     <div id="top" className="min-h-screen">
-      <Header demo={demo} onToggleDemo={toggleDemo} />
+      <Header demo={demo} onToggleDemo={toggleDemo} health={health} />
 
       <main className="mx-auto max-w-5xl px-5 pb-20 sm:px-8">
         <section aria-label="Introduction" className="pb-10 pt-8 text-center sm:pt-14">

@@ -42,7 +42,11 @@ The web client also polls `GET /api/jobs/:id` every 2.5 seconds as a safety net,
 - Finished files: stay in the same directory and are addressed by token.
 - A 60-second sweeper removes expired tokens, unlinks expired files, drops finished jobs and prunes rate-limit buckets.
 
-Nothing is written outside `DATA_DIR`. There is no database.
+Nothing is written outside `DATA_DIR`. There is no database in the usual sense, but `DATA_DIR/state.json` is an atomic snapshot of jobs, event history and file tokens, rewritten with a debounce whenever an event is published. On startup the API hydrates from it and **re-queues any job that was queued or running** when the process died, after removing its partial work directory and appending a `worker.note` explaining the resume. Completed jobs keep their full log and their download token, so a browser that reconnects after a restart sees both the old lines and the new ones.
+
+The browser stores the same session (`jobId`, URL, probe result, selection, format, quality) in `localStorage`. On refresh it re-fetches the job, restores the stage and reconnects the SSE stream; the event bus replays history, so the terminal is not blank. A small worker-status pill polls `/api/health` every five seconds so it is obvious when the API is offline.
+
+A restart cannot resume a killed ffmpeg/yt-dlp *process*, so an in-flight job is retried from the beginning. Its identity, parameters, log history and eventual download link are preserved.
 
 ## Concurrency and limits
 

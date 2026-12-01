@@ -15,6 +15,7 @@ All notable changes to this project are documented here. The format follows [Kee
 ### Added
 
 - `YTDLP_PLAYER_CLIENT` and `YTDLP_FALLBACK_CLIENT` settings, with troubleshooting guidance.
+- Session persistence: the browser restores an active job after refresh, and the API snapshots jobs, event history and file tokens to `DATA_DIR/state.json`. Interrupted jobs are re-queued on startup with a visible resume note. A worker-status pill polls `/api/health`.
 
 ### Changed
 
