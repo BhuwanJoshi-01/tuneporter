@@ -171,7 +171,7 @@ export default function App() {
       <Header demo={demo} onToggleDemo={toggleDemo} />
 
       <main className="mx-auto max-w-5xl px-5 pb-20 sm:px-8">
-        <section className="pb-10 pt-8 text-center sm:pt-14">
+        <section aria-label="Introduction" className="pb-10 pt-8 text-center sm:pt-14">
           <motion.div initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.45 }}>
             <div className="mb-5 flex flex-wrap justify-center gap-2">
               <span className="pill">No ads</span>
