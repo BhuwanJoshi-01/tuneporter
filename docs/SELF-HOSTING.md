@@ -84,6 +84,10 @@ pnpm typecheck && pnpm test && pnpm build
 
 In Docker: `docker compose up -d --build`. Updating the yt-dlp version matters most — YouTube's delivery rules change often.
 
+## Social preview
+
+A 1280×640 PNG is included at `docs/images/social-banner.png` (source SVG alongside it). If you fork the project, upload it under your fork's **Settings → Social preview** so links show the banner.
+
 ## Troubleshooting
 
 See [TROUBLESHOOTING.md](TROUBLESHOOTING.md). If a fresh clone fails to list playlists with more than ~100 videos, upgrade yt-dlp to 2026.8.19 or newer.
