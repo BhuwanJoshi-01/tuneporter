@@ -14,11 +14,11 @@
   "dependencies": {
     "@fastify/cors": "^10.0.2",
     "@tuneporter/shared": "workspace:*",
-    "archiver": "^7.0.1",
+    "archiver": "^8.0.0",
     "fastify": "^5.2.1"
   },
   "devDependencies": {
-    "@types/archiver": "^6.0.3",
+    "@types/archiver": "^8.0.0",
     "@types/node": "^26.6.11",
     "tsx": "^4.19.3",
     "typescript": "^7.0.2",
